@@ -13,10 +13,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22.24.0"
-          cache: npm
-      - uses: dtolnay/rust-toolchain@1.100.1
-      - run: npm ci
-      - run: npm run check
-      - run: npm run build
-      - run: npm run test:params
-      - run: cargo test
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.100.1"
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm check
+      - run: pnpm build

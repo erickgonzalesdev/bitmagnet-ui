@@ -1,0 +1,17 @@
+{
+  "name": "@bitmagnet/config",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./tsconfig.base.json": "./tsconfig.base.json",
+    "./tsconfig.react.json": "./tsconfig.react.json",
+    "./tsconfig.next.json": "./tsconfig.next.json",
+    "./tailwind-preset": { "types": "./types/tailwind-preset.d.ts", "import": "./tailwind-preset.js" },
+    "./vitest": { "types": "./types/vitest.d.ts", "import": "./vitest.config.js" }
+  },
+  "scripts": {
+    "check": "node check.mjs",
+    "test": "node --test check.test.mjs"
+  }
+}
