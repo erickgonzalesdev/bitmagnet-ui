@@ -13,9 +13,12 @@ import {
   formatDate,
   formatResolution,
   languageLabel,
+  parseDiscover,
   parseSearch,
+  prowlarrSearchUrl,
   searchUrl,
   type Client,
+  type ConfigProviders,
   type FacetKey,
   type FacetValue,
   type SearchResult,
@@ -23,17 +26,20 @@ import {
   type SortField,
 } from "@bitmagnet/api";
 import { Busy, Button, Empty, ErrorMessage, Input, Select } from "@bitmagnet/ui";
+import { ProwlarrSearch } from "./ProwlarrSearch";
 
 const TYPE_ORDER = [...CONTENT_TYPES, "null"];
 
-export function Search({
+function BitmagnetSearch({
   client,
   search,
   navigate,
+  qbittorrent,
 }: {
   client: Client;
   search: string;
   navigate: (url: string, opts?: { replace?: boolean }) => void;
+  qbittorrent: boolean;
 }) {
   const view = parseSearch(search);
   const [result, setResult] = useState<SearchResult | null>(null);
@@ -41,6 +47,8 @@ export function Search({
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState(view.q);
   const [copied, setCopied] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [queued, setQueued] = useState<Record<string, "adding" | "queued">>({});
   const [refresh, setRefresh] = useState(0);
   const requestId = useRef(0);
 
@@ -193,6 +201,14 @@ export function Search({
     }
   }
 
+  async function queueMagnet(infoHash: string, magnetUri: string) {
+    setQueued((state) => ({ ...state, [infoHash]: "adding" }));
+    setActionError(null);
+    const res = await client.addTorrent({ urls: magnetUri });
+    setQueued((state) => ({ ...state, [infoHash]: res.ok ? "queued" : "adding" }));
+    if (!res.ok) setActionError(res.error.message);
+  }
+
   return (
     <>
       <div className="search-head">
@@ -241,6 +257,12 @@ export function Search({
           ))}
         </div>
       </div>
+
+      {actionError ? (
+        <div className="notice" role="alert">
+          <ErrorMessage>{actionError}</ErrorMessage>
+        </div>
+      ) : null}
 
       <div className="search-layout">
         <aside className="facets" aria-label="Filters">
@@ -342,6 +364,20 @@ export function Search({
                         <button type="button" className="inline-btn" onClick={() => copyMagnet(item.torrent.magnetUri)}>
                           {copied === item.torrent.magnetUri ? "copied" : "copy magnet"}
                         </button>
+                        {qbittorrent ? (
+                          <button
+                            type="button"
+                            className="inline-btn"
+                            disabled={queued[item.infoHash] === "adding"}
+                            onClick={() => queueMagnet(item.infoHash, item.torrent.magnetUri)}
+                          >
+                            {queued[item.infoHash] === "adding"
+                              ? "adding…"
+                              : queued[item.infoHash] === "queued"
+                                ? "queued"
+                                : "add to qbit"}
+                          </button>
+                        ) : null}
                       </div>
                     </div>
                     {item.title !== item.torrent.name ? <p className="result-name">{item.torrent.name}</p> : null}
@@ -400,6 +436,76 @@ export function Search({
           )}
         </section>
       </div>
+    </>
+  );
+}
+
+export function Search({
+  client,
+  search,
+  navigate,
+  providers,
+}: {
+  client: Client;
+  search: string;
+  navigate: (url: string, opts?: { replace?: boolean }) => void;
+  providers?: ConfigProviders;
+}) {
+  const view = parseDiscover(search);
+
+  function switchToBitmagnet() {
+    const params = new URLSearchParams(search);
+    params.delete("source");
+    params.delete("media");
+    const query = params.toString();
+    navigate(query ? `/?${query}` : "/");
+  }
+
+  function switchToProwlarr() {
+    navigate(
+      prowlarrSearchUrl({
+        q: view.q,
+        media: view.source === "prowlarr" ? view.media : "all",
+      }),
+    );
+  }
+
+  return (
+    <>
+      <div className="tabs source-tabs" role="tablist" aria-label="Search source">
+        <button
+          type="button"
+          className={view.source === "bitmagnet" ? "tab here" : "tab"}
+          aria-pressed={view.source === "bitmagnet"}
+          onClick={switchToBitmagnet}
+        >
+          Bitmagnet
+        </button>
+        <button
+          type="button"
+          className={view.source === "prowlarr" ? "tab here" : "tab"}
+          aria-pressed={view.source === "prowlarr"}
+          onClick={switchToProwlarr}
+        >
+          Prowlarr
+        </button>
+      </div>
+      {view.source === "prowlarr" ? (
+        <ProwlarrSearch
+          client={client}
+          search={search}
+          navigate={navigate}
+          configured={providers?.prowlarr.configured ?? false}
+          qbittorrent={providers?.qbittorrent.configured ?? false}
+        />
+      ) : (
+        <BitmagnetSearch
+          client={client}
+          search={search}
+          navigate={navigate}
+          qbittorrent={providers?.qbittorrent.configured ?? false}
+        />
+      )}
     </>
   );
 }

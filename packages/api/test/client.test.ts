@@ -55,3 +55,63 @@ describe("api client", () => {
     expect(res.error.kind).toBe("network");
   });
 });
+
+describe("provider api client", () => {
+  it("builds prowlarr search queries and posts qBittorrent actions", async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const client = createClient({
+      fetch: async (url, init) => {
+        calls.push({ url: String(url), init });
+        return jsonResponse(url.toString().startsWith("/api/prowlarr")
+          ? [{ title: "Release", indexer: "Demo" }]
+          : { ok: true });
+      },
+    });
+
+    const search = await client.searchProwlarr({ q: "matrix", categories: [2000, 5000], limit: 10 });
+    expect(search.ok).toBe(true);
+    expect(calls[0].url).toBe("/api/prowlarr/search?q=matrix&categories=2000%2C5000&limit=10");
+
+    await client.addTorrent({ urls: "magnet:?xt=urn:btih:abc", category: "movies" });
+    expect(calls[1].url).toBe("/api/torrents/add");
+    expect(JSON.parse(String(calls[1].init?.body))).toMatchObject({
+      urls: "magnet:?xt=urn:btih:abc",
+      category: "movies",
+    });
+
+    await client.torrentAction({ action: "delete", hashes: "abc", deleteFiles: true });
+    expect(calls[2].url).toBe("/api/torrents/action");
+    expect(JSON.parse(String(calls[2].init?.body))).toEqual({
+      action: "delete",
+      hashes: "abc",
+      deleteFiles: true,
+    });
+  });
+
+  it("implements soulseek endpoints", async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const client = createClient({
+      fetch: async (url, init) => {
+        calls.push({ url: String(url), init });
+        if (url.toString().includes("/search")) {
+          return jsonResponse({ id: "search-1", isComplete: true, responses: [] });
+        }
+        return jsonResponse({ ok: true });
+      },
+    });
+    const started = await client.startSoulseekSearch("album");
+    expect(started.ok).toBe(true);
+    expect(calls[0].url).toBe("/api/soulseek/search");
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ query: "album" });
+
+    const fetched = await client.fetchSoulseekSearch("search-1");
+    expect(fetched.ok).toBe(true);
+    expect(calls[1].url).toBe("/api/soulseek/search/search-1");
+
+    await client.downloadSoulseek({ username: "peer", files: [{ filename: "a.flac", size: 10 }] });
+    expect(calls[2].url).toBe("/api/soulseek/download");
+
+    await client.soulseekAction({ action: "cancel", username: "peer", id: "t1" });
+    expect(calls[3].url).toBe("/api/soulseek/action");
+  });
+});

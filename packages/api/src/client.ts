@@ -1,6 +1,18 @@
 import { FILES_QUERY, QUEUE_QUERY, SEARCH_QUERY, STATUS_QUERY, searchInput } from "./queries";
 import type { SearchState } from "./search";
-import type { Config, QueueJobsResult, SearchResult, StatusData, TorrentContent, TorrentFile } from "./types";
+import type {
+  Config,
+  MediaFilter,
+  ProwlarrRelease,
+  QueueJobsResult,
+  SearchResult,
+  SlskdSearch,
+  SoulseekStatus,
+  StatusData,
+  TorrentContent,
+  TorrentFile,
+  TorrentsData,
+} from "./types";
 
 export type ApiErrorKind = "http" | "graphql" | "network";
 
@@ -23,6 +35,29 @@ export type ClientOptions = {
   fetch?: typeof fetch;
 };
 
+export type ProwlarrSearchInput = {
+  q: string;
+  categories?: number[];
+  limit?: number;
+  offset?: number;
+};
+
+export type AddTorrentInput = {
+  urls: string;
+  savepath?: string;
+  category?: string;
+};
+
+export type TorrentActionInput = {
+  action: "pause" | "resume" | "delete";
+  hashes: string;
+  deleteFiles?: boolean;
+};
+
+export type SoulseekActionInput =
+  | { action: "cancel"; username: string; id: string }
+  | { action: "clear_completed" };
+
 export type Client = {
   search(state: SearchState): Promise<ApiResult<SearchResult>>;
   fetchTorrent(infoHash: string): Promise<ApiResult<TorrentContent | null>>;
@@ -30,15 +65,70 @@ export type Client = {
   fetchStatus(): Promise<ApiResult<StatusData>>;
   fetchQueue(): Promise<ApiResult<QueueJobsResult>>;
   fetchConfig(): Promise<ApiResult<Config>>;
+  searchProwlarr(input: ProwlarrSearchInput): Promise<ApiResult<ProwlarrRelease[]>>;
+  fetchTorrents(): Promise<ApiResult<TorrentsData>>;
+  addTorrent(input: AddTorrentInput): Promise<ApiResult<{ ok: true }>>;
+  torrentAction(input: TorrentActionInput): Promise<ApiResult<{ ok: true }>>;
+  fetchSoulseekStatus(): Promise<ApiResult<SoulseekStatus>>;
+  startSoulseekSearch(query: string): Promise<ApiResult<SlskdSearch>>;
+  fetchSoulseekSearch(id: string): Promise<ApiResult<SlskdSearch>>;
+  downloadSoulseek(input: {
+    username: string;
+    files: { filename: string; size: number }[];
+  }): Promise<ApiResult<{ ok: true }>>;
+  soulseekAction(input: SoulseekActionInput): Promise<ApiResult<{ ok: true }>>;
 };
+
+function errorMessage(payload: unknown, status: number, text: string): string {
+  if (payload && typeof payload === "object") {
+    const record = payload as Record<string, unknown>;
+    if (typeof record.error === "string" && record.error) return record.error;
+    if (typeof record.message === "string" && record.message) return record.message;
+  }
+  return text.trim() || `HTTP ${status}`;
+}
 
 export function createClient(options: ClientOptions = {}): Client {
   const baseUrl = (options.baseUrl ?? "").replace(/\/$/, "");
-  const request = options.fetch ?? globalThis.fetch;
+  const fetchImpl = options.fetch ?? globalThis.fetch;
+
+  async function request<T>(path: string, init: RequestInit = {}): Promise<ApiResult<T>> {
+    try {
+      const res = await fetchImpl(`${baseUrl}${path}`, init);
+      const text = await res.text();
+      let payload: unknown = null;
+      if (text) {
+        try {
+          payload = JSON.parse(text);
+        } catch {
+          if (!res.ok) return { ok: false, error: new ApiError("http", text || `HTTP ${res.status}`, res.status) };
+          return { ok: false, error: new ApiError("http", "invalid JSON response", res.status) };
+        }
+      }
+      if (!res.ok) {
+        return {
+          ok: false,
+          error: new ApiError("http", errorMessage(payload, res.status, text), res.status),
+        };
+      }
+      return { ok: true, data: payload as T };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      return { ok: false, error: new ApiError("network", message) };
+    }
+  }
+
+  function postJson<T>(path: string, body: unknown): Promise<ApiResult<T>> {
+    return request<T>(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
 
   async function graphql<T>(query: string, variables: Record<string, unknown> = {}): Promise<ApiResult<T>> {
     try {
-      const res = await request(`${baseUrl}/api/graphql`, {
+      const res = await fetchImpl(`${baseUrl}/api/graphql`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ query, variables }),
@@ -106,15 +196,42 @@ export function createClient(options: ClientOptions = {}): Client {
       if (!res.ok) return { ok: false, error: res.error };
       return { ok: true, data: res.data.queue.jobs };
     },
-    async fetchConfig() {
-      try {
-        const res = await request(`${baseUrl}/api/config`);
-        if (!res.ok) return { ok: false, error: new ApiError("http", `config: HTTP ${res.status}`, res.status) };
-        return { ok: true, data: (await res.json()) as Config };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        return { ok: false, error: new ApiError("network", message) };
-      }
+    fetchConfig() {
+      return request<Config>("/api/config");
+    },
+    searchProwlarr(input) {
+      const params = new URLSearchParams();
+      params.set("q", input.q);
+      if (input.categories?.length) params.set("categories", input.categories.join(","));
+      if (input.limit != null) params.set("limit", String(input.limit));
+      if (input.offset != null) params.set("offset", String(input.offset));
+      return request<ProwlarrRelease[]>(`/api/prowlarr/search?${params.toString()}`);
+    },
+    fetchTorrents() {
+      return request<TorrentsData>("/api/torrents");
+    },
+    addTorrent(input) {
+      return postJson<{ ok: true }>("/api/torrents/add", input);
+    },
+    torrentAction(input) {
+      return postJson<{ ok: true }>("/api/torrents/action", input);
+    },
+    fetchSoulseekStatus() {
+      return request<SoulseekStatus>("/api/soulseek/status");
+    },
+    startSoulseekSearch(query) {
+      return postJson<SlskdSearch>("/api/soulseek/search", { query });
+    },
+    fetchSoulseekSearch(id) {
+      return request<SlskdSearch>(`/api/soulseek/search/${encodeURIComponent(id)}`);
+    },
+    downloadSoulseek(input) {
+      return postJson<{ ok: true }>("/api/soulseek/download", input);
+    },
+    soulseekAction(input) {
+      return postJson<{ ok: true }>("/api/soulseek/action", input);
     },
   };
 }
+
+export type { MediaFilter };

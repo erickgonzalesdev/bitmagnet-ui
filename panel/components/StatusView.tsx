@@ -77,6 +77,24 @@ export function StatusView({ client }: { client: Client }) {
         </section>
 
         <section className="dash-block">
+          <h2 className="dash-head">Providers</h2>
+          {(
+            [
+              ["prowlarr", config.providers.prowlarr],
+              ["qbittorrent", config.providers.qbittorrent],
+              ["soulseek", config.providers.soulseek],
+            ] as const
+          ).map(([name, provider]) => (
+            <div className="dash-row" key={name}>
+              <span>{name}</span>
+              <span title={provider.url ?? undefined}>
+                {provider.configured ? "configured" : "not configured"}
+              </span>
+            </div>
+          ))}
+        </section>
+
+        <section className="dash-block">
           <h2 className="dash-head">Health · {statusData.health.status}</h2>
           {statusData.health.checks.map((check) => (
             <div key={check.key}>

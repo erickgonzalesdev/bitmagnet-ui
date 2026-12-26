@@ -32,3 +32,35 @@ describe("search url state", () => {
     expect(parseSearch("?q=x").sort).toBe("relevance");
   });
 });
+
+import { parseDiscover, prowlarrSearchUrl, PROWLARR_CATEGORIES } from "../src/discover";
+
+describe("discover url state", () => {
+  it("parses source, query and media filters", () => {
+    expect(parseDiscover("?source=prowlarr&q=matrix&media=video")).toEqual({
+      source: "prowlarr",
+      q: "matrix",
+      media: "video",
+    });
+    expect(parseDiscover("?q=test&media=bogus")).toEqual({
+      source: "bitmagnet",
+      q: "test",
+      media: "all",
+    });
+  });
+
+  it("builds prowlarr search urls", () => {
+    expect(prowlarrSearchUrl({ q: "matrix", media: "video" })).toBe(
+      "/?source=prowlarr&q=matrix&media=video",
+    );
+    expect(prowlarrSearchUrl({ q: "", media: "all" })).toBe("/?source=prowlarr");
+  });
+
+  it("maps media filters to prowlarr categories", () => {
+    expect(PROWLARR_CATEGORIES.all).toEqual([]);
+    expect(PROWLARR_CATEGORIES.video).toEqual([2000, 5000]);
+    expect(PROWLARR_CATEGORIES.audio).toEqual([3000]);
+    expect(PROWLARR_CATEGORIES.books).toEqual([7000]);
+    expect(PROWLARR_CATEGORIES.games).toEqual([1000, 4000]);
+  });
+});

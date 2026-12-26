@@ -4,23 +4,79 @@ use std::{
 };
 
 use axum::{
-    extract::{rejection::JsonRejection, DefaultBodyLimit, State},
+    extract::{rejection::JsonRejection, DefaultBodyLimit, Path as AxumPath, Query, State},
     http::{header, HeaderValue, StatusCode, Uri},
     response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
-use bitmagnet_ui_core::{Upstream, VERSION};
-use serde::Serialize;
+use bitmagnet_ui_core::{
+    Prowlarr, Qbittorrent, ServiceError, Slskd, SlskdDownloadFile, TorrentAction, Upstream,
+    VERSION,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use tokio::net::TcpListener;
 
 pub const DEFAULT_UPSTREAM: &str = "http://127.0.0.1:3333";
 const MAX_GRAPHQL_BODY: usize = 256 * 1024;
 
+#[derive(Clone, Default)]
+pub struct Providers {
+    pub prowlarr: Option<Prowlarr>,
+    pub qbittorrent: Option<Qbittorrent>,
+    pub soulseek: Option<Slskd>,
+}
+
+pub fn providers_from_env() -> Providers {
+    let env = |name: &str| std::env::var(name).ok().filter(|value| !value.trim().is_empty());
+    let prowlarr = match (env("PROWLARR_URL"), env("PROWLARR_API_KEY")) {
+        (Some(base), Some(key)) => Some(Prowlarr::new(&base, &key)),
+        _ => None,
+    };
+    let qbittorrent = env("QBITTORRENT_URL").map(|base| {
+        Qbittorrent::new(
+            &base,
+            &std::env::var("QBITTORRENT_USERNAME").unwrap_or_default(),
+            &std::env::var("QBITTORRENT_PASSWORD").unwrap_or_default(),
+        )
+    });
+    let soulseek = env("SLSKD_URL").map(|base| {
+        Slskd::new(
+            &base,
+            &std::env::var("SLSKD_API_KEY").unwrap_or_default(),
+        )
+    });
+    Providers {
+        prowlarr,
+        qbittorrent,
+        soulseek,
+    }
+}
+
 #[derive(Clone)]
 pub struct AppState {
     pub upstream: Upstream,
     pub dist: PathBuf,
+    pub providers: Providers,
+}
+
+impl AppState {
+    pub fn new(upstream: Upstream, dist: PathBuf) -> Self {
+        Self {
+            upstream,
+            dist,
+            providers: providers_from_env(),
+        }
+    }
+
+    pub fn with_providers(upstream: Upstream, dist: PathBuf, providers: Providers) -> Self {
+        Self {
+            upstream,
+            dist,
+            providers,
+        }
+    }
 }
 
 pub fn upstream_from_env() -> Upstream {
@@ -62,6 +118,15 @@ pub fn router(state: AppState) -> Router {
         .route("/up", get(|| async { "ok" }))
         .route("/api/config", get(config))
         .route("/api/graphql", post(graphql))
+        .route("/api/prowlarr/search", get(prowlarr_search))
+        .route("/api/torrents", get(torrent_list))
+        .route("/api/torrents/add", post(torrent_add))
+        .route("/api/torrents/action", post(torrent_action))
+        .route("/api/soulseek/status", get(soulseek_status))
+        .route("/api/soulseek/search", post(soulseek_search))
+        .route("/api/soulseek/search/:id", get(soulseek_search_status))
+        .route("/api/soulseek/download", post(soulseek_download))
+        .route("/api/soulseek/action", post(soulseek_action))
         .fallback(spa)
         .layer(DefaultBodyLimit::max(MAX_GRAPHQL_BODY))
         .with_state(state)
@@ -71,41 +136,64 @@ pub async fn serve(addr: SocketAddr, dist: PathBuf) -> Result<(), String> {
     let listener = TcpListener::bind(addr)
         .await
         .map_err(|err| format!("bind {addr}: {err}"))?;
-    let state = AppState {
-        upstream: upstream_from_env(),
-        dist,
-    };
+    let state = AppState::new(upstream_from_env(), dist);
     axum::serve(listener, router(state))
         .await
         .map_err(|err| err.to_string())
 }
 
 #[derive(Serialize)]
+struct ProviderConfig {
+    configured: bool,
+    url: Option<String>,
+}
+
+#[derive(Serialize)]
+struct ConfigProviders {
+    prowlarr: ProviderConfig,
+    qbittorrent: ProviderConfig,
+    soulseek: ProviderConfig,
+}
+
+#[derive(Serialize)]
 struct ConfigResponse {
     version: &'static str,
     upstream: String,
+    providers: ConfigProviders,
 }
 
 async fn config(State(state): State<AppState>) -> Json<ConfigResponse> {
+    let provider = |configured: bool, url: Option<&str>| ProviderConfig {
+        configured,
+        url: url.map(str::to_string),
+    };
     Json(ConfigResponse {
         version: VERSION,
         upstream: state.upstream.base().to_string(),
+        providers: ConfigProviders {
+            prowlarr: provider(
+                state.providers.prowlarr.is_some(),
+                state.providers.prowlarr.as_ref().map(|item| item.base()),
+            ),
+            qbittorrent: provider(
+                state.providers.qbittorrent.is_some(),
+                state.providers.qbittorrent.as_ref().map(|item| item.base()),
+            ),
+            soulseek: provider(
+                state.providers.soulseek.is_some(),
+                state.providers.soulseek.as_ref().map(|item| item.base()),
+            ),
+        },
     })
 }
 
 async fn graphql(
     State(state): State<AppState>,
-    body: Result<Json<serde_json::Value>, JsonRejection>,
+    body: Result<Json<Value>, JsonRejection>,
 ) -> Response {
-    let Json(body) = match body {
+    let body = match parse_json(body) {
         Ok(body) => body,
-        Err(err) => {
-            return (
-                err.status(),
-                Json(serde_json::json!({ "error": err.body_text() })),
-            )
-                .into_response()
-        }
+        Err(response) => return response,
     };
     match state.upstream.forward(&body).await {
         Ok(res) => {
@@ -119,11 +207,304 @@ async fn graphql(
         }
         Err(err) => (
             StatusCode::BAD_GATEWAY,
-            Json(serde_json::json!({
+            Json(json!({
                 "error": format!("bitmagnet unreachable at {}: {err}", state.upstream.graphql_url())
             })),
         )
             .into_response(),
+    }
+}
+
+fn parse_json<T>(body: Result<Json<T>, JsonRejection>) -> Result<T, Response> {
+    match body {
+        Ok(Json(value)) => Ok(value),
+        Err(err) => Err((
+            err.status(),
+            Json(json!({ "error": err.body_text() })),
+        )
+            .into_response()),
+    }
+}
+
+fn bad_request(message: impl Into<String>) -> Response {
+    (
+        StatusCode::BAD_REQUEST,
+        Json(json!({ "error": message.into() })),
+    )
+        .into_response()
+}
+
+fn not_configured(service: &str, hint: &str) -> Response {
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        Json(json!({
+            "error": format!("{service} is not configured ({hint})")
+        })),
+    )
+        .into_response()
+}
+
+fn provider_failed(err: ServiceError) -> Response {
+    (StatusCode::BAD_GATEWAY, Json(json!({ "error": err.message }))).into_response()
+}
+
+#[derive(Deserialize)]
+struct ProwlarrQuery {
+    q: Option<String>,
+    categories: Option<String>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
+async fn prowlarr_search(
+    State(state): State<AppState>,
+    Query(params): Query<ProwlarrQuery>,
+) -> Response {
+    let Some(client) = state.providers.prowlarr.as_ref() else {
+        return not_configured("prowlarr", "set PROWLARR_URL and PROWLARR_API_KEY");
+    };
+    let query = params.q.unwrap_or_default().trim().to_string();
+    if query.is_empty() {
+        return bad_request("query is required");
+    }
+    let categories: Vec<i32> = params
+        .categories
+        .unwrap_or_default()
+        .split(',')
+        .filter_map(|value| value.trim().parse::<i32>().ok())
+        .collect();
+    let limit = params.limit.unwrap_or(50).clamp(1, 200);
+    let offset = params.offset.unwrap_or(0);
+    match client.search(&query, &categories, limit, offset).await {
+        Ok(value) => Json(value).into_response(),
+        Err(err) => provider_failed(err),
+    }
+}
+
+async fn torrent_list(State(state): State<AppState>) -> Response {
+    let Some(client) = state.providers.qbittorrent.as_ref() else {
+        return not_configured(
+            "qbittorrent",
+            "set QBITTORRENT_URL (and optional QBITTORRENT_USERNAME/QBITTORRENT_PASSWORD)",
+        );
+    };
+    match tokio::join!(
+        client.version(),
+        client.transfer_info(),
+        client.torrents()
+    ) {
+        (Ok(version), Ok(transfer), Ok(torrents)) => Json(json!({
+            "version": version,
+            "transfer": transfer,
+            "torrents": torrents,
+        }))
+        .into_response(),
+        (version, transfer, torrents) => provider_failed(
+            [version.err(), transfer.err(), torrents.err()]
+                .into_iter()
+                .flatten()
+                .next()
+                .unwrap_or_else(|| ServiceError::new("qbittorrent request failed")),
+        ),
+    }
+}
+
+#[derive(Deserialize)]
+struct AddTorrentRequest {
+    urls: String,
+    savepath: Option<String>,
+    category: Option<String>,
+}
+
+async fn torrent_add(
+    State(state): State<AppState>,
+    body: Result<Json<AddTorrentRequest>, JsonRejection>,
+) -> Response {
+    let Some(client) = state.providers.qbittorrent.as_ref() else {
+        return not_configured("qbittorrent", "set QBITTORRENT_URL");
+    };
+    let request = match parse_json(body) {
+        Ok(request) => request,
+        Err(response) => return response,
+    };
+    if request.urls.trim().is_empty() {
+        return bad_request("urls is required");
+    }
+    match client
+        .add(
+            request.urls.trim(),
+            request.savepath.as_deref(),
+            request.category.as_deref(),
+        )
+        .await
+    {
+        Ok(()) => Json(json!({ "ok": true })).into_response(),
+        Err(err) => provider_failed(err),
+    }
+}
+
+#[derive(Deserialize)]
+struct TorrentActionRequest {
+    action: String,
+    hashes: String,
+    #[serde(rename = "deleteFiles")]
+    delete_files: Option<bool>,
+}
+
+async fn torrent_action(
+    State(state): State<AppState>,
+    body: Result<Json<TorrentActionRequest>, JsonRejection>,
+) -> Response {
+    let Some(client) = state.providers.qbittorrent.as_ref() else {
+        return not_configured("qbittorrent", "set QBITTORRENT_URL");
+    };
+    let request = match parse_json(body) {
+        Ok(request) => request,
+        Err(response) => return response,
+    };
+    let action = match request.action.as_str() {
+        "pause" => TorrentAction::Pause,
+        "resume" => TorrentAction::Resume,
+        "delete" => TorrentAction::Delete,
+        other => return bad_request(format!("unknown torrent action: {other}")),
+    };
+    let hashes = request.hashes.trim();
+    if hashes.is_empty() {
+        return bad_request("hashes is required");
+    }
+    match client
+        .action(action, hashes, request.delete_files.unwrap_or(false))
+        .await
+    {
+        Ok(()) => Json(json!({ "ok": true })).into_response(),
+        Err(err) => provider_failed(err),
+    }
+}
+
+async fn soulseek_status(State(state): State<AppState>) -> Response {
+    let Some(client) = state.providers.soulseek.as_ref() else {
+        return not_configured("soulseek", "set SLSKD_URL and SLSKD_API_KEY");
+    };
+    match tokio::join!(client.server_state(), client.transfers()) {
+        (Ok(server), Ok(transfers)) => Json(json!({
+            "server": server,
+            "transfers": transfers,
+        }))
+        .into_response(),
+        (server, transfers) => provider_failed(
+            [server.err(), transfers.err()]
+                .into_iter()
+                .flatten()
+                .next()
+                .unwrap_or_else(|| ServiceError::new("slskd request failed")),
+        ),
+    }
+}
+
+#[derive(Deserialize)]
+struct SoulseekSearchRequest {
+    query: String,
+}
+
+async fn soulseek_search(
+    State(state): State<AppState>,
+    body: Result<Json<SoulseekSearchRequest>, JsonRejection>,
+) -> Response {
+    let Some(client) = state.providers.soulseek.as_ref() else {
+        return not_configured("soulseek", "set SLSKD_URL");
+    };
+    let request = match parse_json(body) {
+        Ok(request) => request,
+        Err(response) => return response,
+    };
+    let query = request.query.trim();
+    if query.is_empty() {
+        return bad_request("query is required");
+    }
+    match client.start_search(query).await {
+        Ok(value) => Json(value).into_response(),
+        Err(err) => provider_failed(err),
+    }
+}
+
+async fn soulseek_search_status(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let Some(client) = state.providers.soulseek.as_ref() else {
+        return not_configured("soulseek", "set SLSKD_URL");
+    };
+    if id.trim().is_empty() {
+        return bad_request("search id is required");
+    }
+    match client.search(&id).await {
+        Ok(value) => Json(value).into_response(),
+        Err(err) => provider_failed(err),
+    }
+}
+
+#[derive(Deserialize)]
+struct SoulseekDownloadRequest {
+    username: String,
+    files: Vec<SlskdDownloadFile>,
+}
+
+async fn soulseek_download(
+    State(state): State<AppState>,
+    body: Result<Json<SoulseekDownloadRequest>, JsonRejection>,
+) -> Response {
+    let Some(client) = state.providers.soulseek.as_ref() else {
+        return not_configured("soulseek", "set SLSKD_URL");
+    };
+    let request = match parse_json(body) {
+        Ok(request) => request,
+        Err(response) => return response,
+    };
+    let username = request.username.trim();
+    if username.is_empty() {
+        return bad_request("username is required");
+    }
+    if request.files.is_empty() {
+        return bad_request("at least one file is required");
+    }
+    match client.download(username, &request.files).await {
+        Ok(()) => Json(json!({ "ok": true })).into_response(),
+        Err(err) => provider_failed(err),
+    }
+}
+
+#[derive(Deserialize)]
+struct SoulseekActionRequest {
+    action: String,
+    username: Option<String>,
+    id: Option<String>,
+}
+
+async fn soulseek_action(
+    State(state): State<AppState>,
+    body: Result<Json<SoulseekActionRequest>, JsonRejection>,
+) -> Response {
+    let Some(client) = state.providers.soulseek.as_ref() else {
+        return not_configured("soulseek", "set SLSKD_URL");
+    };
+    let request = match parse_json(body) {
+        Ok(request) => request,
+        Err(response) => return response,
+    };
+    let result = match request.action.as_str() {
+        "cancel" => {
+            let (Some(username), Some(id)) = (request.username.as_deref(), request.id.as_deref())
+            else {
+                return bad_request("username and id are required to cancel");
+            };
+            client.cancel_download(username.trim(), id.trim()).await
+        }
+        "clear_completed" => client.clear_completed().await,
+        other => return bad_request(format!("unknown soulseek action: {other}")),
+    };
+    match result {
+        Ok(()) => Json(json!({ "ok": true })).into_response(),
+        Err(err) => provider_failed(err),
     }
 }
 
@@ -132,7 +513,7 @@ async fn spa(State(state): State<AppState>, uri: Uri) -> Response {
     if path.starts_with("/api/") {
         return (
             StatusCode::NOT_FOUND,
-            Json(serde_json::json!({ "error": "not found" })),
+            Json(json!({ "error": "not found" })),
         )
             .into_response();
     }

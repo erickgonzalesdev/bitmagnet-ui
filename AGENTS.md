@@ -20,9 +20,9 @@
 
 - Keep changes small and match the shell: top bar, status line, `:` commands, square corners.
 - Use React 19 / Next App Router components in `panel/components`; shared UI comes from `@bitmagnet/ui` and the shell from `@bitmagnet/shell`.
-- Keep shared typing, GraphQL queries and search URL state in `packages/api`.
-- The upstream bitmagnet URL comes only from `BITMAGNET_URL` on the Rust server; from the client only the fixed `/api/*` proxy is reachable. The panel proxy origin comes only from `PANEL_API_ORIGIN`.
-- Keep the UI read-only unless a mutation is explicitly requested and tested.
+- Keep shared typing, GraphQL queries, provider API types and search/discover URL state in `packages/api`.
+- The upstream bitmagnet URL comes only from `BITMAGNET_URL` on the Rust server; provider URLs/keys come only from server env (`PROWLARR_URL`/`PROWLARR_API_KEY`, `QBITTORRENT_URL`/`QBITTORRENT_USERNAME`/`QBITTORRENT_PASSWORD`, `SLSKD_URL`/`SLSKD_API_KEY`). From the client only the fixed `/api/*` proxy is reachable. The panel proxy origin comes only from `PANEL_API_ORIGIN`.
+- Keep bitmagnet itself read-only; provider mutations (qBittorrent/Soulseek) are explicit UI actions and must stay proxied and tested.
 - Add a test when changing the GraphQL proxy, static serving, or search URL state.
 - No new dependencies unless the standard library or an existing dependency cannot do the job.
 - Never commit secrets or `.env` files.

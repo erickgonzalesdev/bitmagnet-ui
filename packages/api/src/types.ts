@@ -1,6 +1,7 @@
 export interface Config {
   version: string;
   upstream: string;
+  providers: ConfigProviders;
 }
 
 export type ContentType =
@@ -121,3 +122,152 @@ export interface QueueJobsResult {
     status?: { value: string; label: string; count: number }[];
   };
 }
+
+export interface ProviderConfig {
+  configured: boolean;
+  url: string | null;
+}
+
+export interface ConfigProviders {
+  prowlarr: ProviderConfig;
+  qbittorrent: ProviderConfig;
+  soulseek: ProviderConfig;
+}
+
+export interface ProwlarrCategory {
+  id: number;
+  name: string;
+}
+
+export interface ProwlarrRelease {
+  id?: number | null;
+  guid?: string | null;
+  title?: string | null;
+  indexer?: string | null;
+  indexerId?: number | null;
+  size?: number | null;
+  seeders?: number | null;
+  leechers?: number | null;
+  publishDate?: string | null;
+  categories?: ProwlarrCategory[] | null;
+  protocol?: string | null;
+  downloadUrl?: string | null;
+  magnetUrl?: string | null;
+  infoUrl?: string | null;
+  infoHash?: string | null;
+  age?: number | null;
+}
+
+export interface QbitTransfer {
+  connection_status?: string;
+  dl_info_speed?: number;
+  up_info_speed?: number;
+  dl_info_data?: number;
+  up_info_data?: number;
+  dl_rate_limit?: number;
+  up_rate_limit?: number;
+}
+
+export interface QbitTorrent {
+  hash: string;
+  name: string;
+  size: number;
+  progress: number;
+  dlspeed: number;
+  upspeed: number;
+  state: string;
+  eta?: number;
+  num_seeds?: number;
+  num_leechs?: number;
+  ratio?: number;
+  category?: string;
+  save_path?: string;
+  added_on?: number;
+  completion_on?: number;
+  total_size?: number;
+  amount_left?: number;
+  uploaded?: number;
+  downloaded?: number;
+}
+
+export interface TorrentsData {
+  version: string;
+  transfer: QbitTransfer;
+  torrents: QbitTorrent[];
+}
+
+export interface SlskdFile {
+  filename: string;
+  size: number;
+  extension?: string | null;
+  bitRate?: number | null;
+  sampleRate?: number | null;
+  bitDepth?: number | null;
+  length?: number | null;
+  isVariableBitRate?: boolean | null;
+  isLocked?: boolean;
+}
+
+export interface SlskdResponse {
+  username: string;
+  fileCount?: number;
+  files?: SlskdFile[];
+  lockedFileCount?: number;
+  lockedFiles?: SlskdFile[];
+  hasFreeUploadSlot?: boolean;
+  queueLength?: number;
+  uploadSpeed?: number;
+  token?: number;
+}
+
+export interface SlskdSearch {
+  id: string;
+  searchText?: string;
+  state?: string | number;
+  isComplete?: boolean;
+  fileCount?: number;
+  responseCount?: number;
+  responses?: SlskdResponse[];
+}
+
+export interface SlskdServerState {
+  state?: string | number;
+  username?: string | null;
+  address?: string | null;
+  isConnected?: boolean;
+  isLoggedIn?: boolean;
+  isTransitioning?: boolean;
+}
+
+export interface SlskdTransfer {
+  id: string;
+  username: string;
+  filename: string;
+  size: number;
+  state: string | number;
+  bytesTransferred?: number;
+  averageSpeed?: number;
+  percentComplete?: number;
+  placeInQueue?: number | null;
+  exception?: string | null;
+  removed?: boolean;
+}
+
+export interface SlskdDirectory {
+  directory: string;
+  fileCount?: number;
+  files: SlskdTransfer[];
+}
+
+export interface SlskdTransferUser {
+  username: string;
+  directories?: SlskdDirectory[];
+}
+
+export interface SoulseekStatus {
+  server: SlskdServerState;
+  transfers: SlskdTransferUser[];
+}
+
+export type MediaFilter = "all" | "video" | "audio" | "books" | "games" | "other";
+export type SearchSource = "bitmagnet" | "prowlarr";

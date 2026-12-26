@@ -213,3 +213,84 @@ export function facetAggregations(result: SearchResult, key: FacetKey): Agg[] {
   const list = (result.aggregations as Record<string, Agg[] | undefined>)[key] ?? [];
   return [...list].sort((a, b) => b.count - a.count);
 }
+
+export function formatSpeed(bytesPerSecond: number | null | undefined): string {
+  if (bytesPerSecond == null) return "—";
+  return `${formatBytes(bytesPerSecond)}/s`;
+}
+
+export function formatPercent(progress: number | null | undefined): string {
+  if (progress == null) return "—";
+  return `${Math.round(progress * 100)}%`;
+}
+
+export function formatEta(seconds: number | null | undefined): string {
+  if (seconds == null || seconds < 0 || seconds >= 8640000) return "∞";
+  const total = Math.floor(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes}m ${secs}s`;
+  return `${secs}s`;
+}
+
+export function formatDuration(seconds: number | null | undefined): string {
+  if (seconds == null) return "—";
+  const total = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = String(total % 60).padStart(2, "0");
+  return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${secs}` : `${minutes}:${secs}`;
+}
+
+export function formatBitrate(value: number | null | undefined): string {
+  if (value == null) return "—";
+  const kbps = value >= 10000 ? Math.round(value / 1000) : Math.round(value);
+  return `${kbps} kbps`;
+}
+
+export function qbitStateLabel(state: string): string {
+  const labels: Record<string, string> = {
+    downloading: "downloading",
+    stalledDL: "stalled",
+    metaDL: "metadata",
+    forcedDL: "downloading",
+    queuedDL: "queued",
+    uploading: "seeding",
+    stalledUP: "seeding",
+    forcedUP: "seeding",
+    queuedUP: "queued",
+    pausedDL: "paused",
+    pausedUP: "paused",
+    stoppedDL: "stopped",
+    stoppedUP: "stopped",
+    checkingDL: "checking",
+    checkingUP: "checking",
+    error: "error",
+    missingFiles: "missing files",
+  };
+  return labels[state] ?? state;
+}
+
+export function slskdStateLabel(state: string | number | null | undefined): string {
+  if (state == null) return "—";
+  if (typeof state === "string") return state.trim() || "—";
+  const flags: [number, string][] = [
+    [1, "Requested"],
+    [2, "Queued"],
+    [4, "Initializing"],
+    [8, "InProgress"],
+    [16, "Completed"],
+    [32, "Succeeded"],
+    [64, "Cancelled"],
+    [128, "TimedOut"],
+    [256, "Errored"],
+    [512, "Rejected"],
+    [1024, "Aborted"],
+    [2048, "Locally"],
+    [4096, "Remotely"],
+  ];
+  const parts = flags.filter(([bit]) => (state & bit) === bit).map(([, label]) => label);
+  return parts.length ? parts.join(" · ") : "None";
+}

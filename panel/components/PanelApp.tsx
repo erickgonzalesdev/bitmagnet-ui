@@ -1,15 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { createClient, type Client } from "@bitmagnet/api";
+import { createClient, prowlarrSearchUrl, type Client, type Config } from "@bitmagnet/api";
 import { normalizePath, Shell, type Command } from "@bitmagnet/shell";
 import { NotFound } from "./NotFound";
 import { Search } from "./Search";
+import { SoulseekView } from "./SoulseekView";
 import { StatusView } from "./StatusView";
 import { Torrent } from "./Torrent";
+import { TorrentsView } from "./TorrentsView";
 
 const commands: Command[] = [
-  { name: "search", desc: "search torrents [query]" },
+  { name: "search", desc: "search bitmagnet torrents [query]" },
+  { name: "prowlarr", desc: "search prowlarr indexers <query>" },
+  { name: "torrents", desc: "manage qBittorrent torrents" },
+  { name: "soulseek", desc: "search and download from Soulseek [query]" },
   { name: "status", desc: "bitmagnet status and queue" },
   { name: "torrent", desc: "open torrent <infoHash>" },
   { name: "help", desc: "show keys and search syntax" },
@@ -17,6 +22,8 @@ const commands: Command[] = [
 
 const tags = [
   { key: "s", name: "search", href: "/" },
+  { key: "d", name: "torrents", href: "/torrents" },
+  { key: "m", name: "soulseek", href: "/soulseek" },
   { key: "i", name: "status", href: "/status" },
 ];
 
@@ -38,7 +45,7 @@ function navigateTo(url: string, replace = false) {
 export function PanelApp() {
   const client = useMemo(() => createClient(), []);
   const [loc, setLoc] = useState<Location>({ path: "/", search: "" });
-  const [config, setConfig] = useState<{ version: string; upstream: string } | null>(null);
+  const [config, setConfig] = useState<Config | null>(null);
 
   useEffect(() => {
     const sync = () => setLoc({ path: window.location.pathname, search: window.location.search });
@@ -60,7 +67,16 @@ export function PanelApp() {
   useEffect(() => {
     const path = normalizePath(loc.path);
     const torrentHash = path.startsWith("/t/") ? decodeURIComponent(path.slice(3)) : null;
-    document.title = path === "/status" ? "status · bitmagnet" : torrentHash !== null ? "torrent · bitmagnet" : "bitmagnet";
+    document.title =
+      path === "/status"
+        ? "status · bitmagnet"
+        : path === "/torrents"
+          ? "torrents · bitmagnet"
+          : path === "/soulseek"
+            ? "soulseek · bitmagnet"
+            : torrentHash !== null
+              ? "torrent · bitmagnet"
+              : "bitmagnet";
   }, [loc.path]);
 
   const navigate = useCallback((url: string, opts: { replace?: boolean } = {}) => {
@@ -104,6 +120,18 @@ export function PanelApp() {
       navigate(query.toString() ? `/?${query}` : "/");
       return;
     }
+    if (name === "prowlarr") {
+      navigate(prowlarrSearchUrl({ q: arg, media: "all" }));
+      return;
+    }
+    if (name === "torrents") {
+      navigate("/torrents");
+      return;
+    }
+    if (name === "soulseek") {
+      navigate(arg ? `/soulseek?q=${encodeURIComponent(arg)}` : "/soulseek");
+      return;
+    }
     if (name === "torrent") {
       if (/^[0-9a-fA-F]{40}$/.test(arg)) navigate(`/t/${arg.toLowerCase()}`);
       else return "torrent: expected a 40-character info hash";
@@ -124,10 +152,19 @@ export function PanelApp() {
     >
       {path === "/status" ? (
         <StatusView client={client} />
+      ) : path === "/torrents" ? (
+        <TorrentsView client={client} configured={config?.providers.qbittorrent.configured ?? false} />
+      ) : path === "/soulseek" ? (
+        <SoulseekView
+          client={client}
+          search={loc.search}
+          navigate={navigate}
+          configured={config?.providers.soulseek.configured ?? false}
+        />
       ) : torrentHash !== null ? (
         <Torrent client={client} infoHash={torrentHash} />
       ) : path === "/" ? (
-        <Search client={client} search={loc.search} navigate={navigate} />
+        <Search client={client} search={loc.search} navigate={navigate} providers={config?.providers} />
       ) : (
         <NotFound path={path} onNavigate={navigate} />
       )}

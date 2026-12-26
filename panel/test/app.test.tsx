@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PanelApp } from "../components/PanelApp";
 
 const item = {
@@ -37,14 +37,95 @@ const item = {
   },
 };
 
+type ProviderName = "prowlarr" | "qbittorrent" | "soulseek";
+
+let enabled: ProviderName[] = [];
+
+function providerConfig(name: ProviderName) {
+  const configured = enabled.includes(name);
+  return { configured, url: configured ? `http://${name}:9999` : null };
+}
+
 function response(data: unknown) {
   return Promise.resolve(new Response(JSON.stringify({ data }), { status: 200 }));
 }
 
+function json(body: unknown, status = 200) {
+  return Promise.resolve(new Response(JSON.stringify(body), { status }));
+}
+
 const fetchMock = vi.fn((url: string, init?: RequestInit) => {
   if (url === "/api/config") {
-    return Promise.resolve(new Response(JSON.stringify({ version: "dev", upstream: "http://bitmagnet:3333" }), { status: 200 }));
+    return json({
+      version: "dev",
+      upstream: "http://bitmagnet:3333",
+      providers: {
+        prowlarr: providerConfig("prowlarr"),
+        qbittorrent: providerConfig("qbittorrent"),
+        soulseek: providerConfig("soulseek"),
+      },
+    });
   }
+  if (url === "/api/torrents") {
+    return json({
+      version: "v5.0.0",
+      transfer: { connection_status: "connected", dl_info_speed: 2048, up_info_speed: 0 },
+      torrents: [
+        {
+          hash: "abc123",
+          name: "Example Torrent",
+          size: 2048,
+          progress: 0.5,
+          dlspeed: 1024,
+          upspeed: 0,
+          state: "downloading",
+          num_seeds: 4,
+          num_leechers: 1,
+        },
+      ],
+    });
+  }
+  if (url === "/api/torrents/add" || url === "/api/torrents/action") {
+    return json({ ok: true });
+  }
+  if (url.startsWith("/api/prowlarr/search")) {
+    return json([
+      {
+        title: "Matrix.1999.1080p",
+        indexer: "Demo",
+        protocol: "torrent",
+        size: 1024,
+        seeders: 7,
+        leechers: 2,
+        magnetUrl: "magnet:?xt=urn:btih:abc",
+        categories: [{ id: 2000, name: "Movies" }],
+      },
+    ]);
+  }
+  if (url === "/api/soulseek/status") {
+    return json({
+      server: { state: "Connected", username: "me", isConnected: true },
+      transfers: [],
+    });
+  }
+  if (url === "/api/soulseek/search") {
+    return json({
+      id: "search-1",
+      searchText: "album",
+      isComplete: true,
+      responses: [
+        {
+          username: "peer",
+          hasFreeUploadSlot: true,
+          files: [{ filename: "album.flac", size: 123, extension: "flac", bitRate: 1000 }],
+        },
+      ],
+    });
+  }
+  if (url === "/api/soulseek/download" || url === "/api/soulseek/action") {
+    return json({ ok: true });
+  }
+
   const body = JSON.parse(String(init?.body)) as { query: string };
   if (body.query.includes("TorrentFiles")) {
     return response({ torrent: { files: { totalCount: 1, items: [{ infoHash: item.infoHash, index: 0, path: "movie.mkv", extension: "mkv", fileType: "video", size: 1024 }] } } });
@@ -72,6 +153,8 @@ afterEach(() => {
   cleanup();
   window.history.replaceState(null, "", "/");
   vi.unstubAllGlobals();
+  enabled = [];
+  fetchMock.mockClear();
 });
 
 describe("panel app", () => {
@@ -82,6 +165,8 @@ describe("panel app", () => {
     expect(await screen.findByText("The Matrix")).toBeTruthy();
     expect(screen.getByText("The.Matrix.1999.1080p.BluRay.x264-GROUP")).toBeTruthy();
     expect(await screen.findByText("http://bitmagnet:3333 · vdev")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "add to qbit" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Prowlarr" })).toBeTruthy();
   });
 
   it("renders status and torrent routes", async () => {
@@ -90,11 +175,63 @@ describe("panel app", () => {
     const status = render(<PanelApp />);
     expect(await screen.findByText("worker-1")).toBeTruthy();
     expect(screen.getAllByText("succeeded").length).toBe(1);
+    expect(screen.getByText("Providers")).toBeTruthy();
     status.unmount();
 
     window.history.replaceState(null, "", `/t/${item.infoHash}`);
     render(<PanelApp />);
     expect(await screen.findByText("movie.mkv")).toBeTruthy();
     await waitFor(() => expect(screen.getByText("A hacker learns the truth.")).toBeTruthy());
+  });
+
+  it("manages qBittorrent torrents", async () => {
+    enabled = ["qbittorrent"];
+    vi.stubGlobal("fetch", fetchMock);
+    window.history.replaceState(null, "", "/torrents");
+    render(<PanelApp />);
+    expect(await screen.findByText("Example Torrent")).toBeTruthy();
+    expect(screen.getByText("50%")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "pause" }));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/torrents/action",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "delete" }));
+    expect(screen.getByRole("button", { name: "remove + files" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "cancel" }));
+    expect(screen.queryByRole("button", { name: "remove torrent" })).toBeNull();
+  });
+
+  it("searches Prowlarr and sends releases to qBittorrent", async () => {
+    enabled = ["prowlarr", "qbittorrent"];
+    vi.stubGlobal("fetch", fetchMock);
+    window.history.replaceState(null, "", "/?source=prowlarr&q=matrix");
+    render(<PanelApp />);
+    expect(await screen.findByText("Matrix.1999.1080p")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "add to qbit" }));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/torrents/add",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+  });
+
+  it("shows Soulseek results and downloads files", async () => {
+    enabled = ["soulseek"];
+    vi.stubGlobal("fetch", fetchMock);
+    window.history.replaceState(null, "", "/soulseek?q=album");
+    render(<PanelApp />);
+    expect(await screen.findByText("album.flac")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "download" }));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/soulseek/download",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
   });
 });

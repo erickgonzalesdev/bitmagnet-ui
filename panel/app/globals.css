@@ -128,3 +128,18 @@
 .file-row { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) auto auto; gap: 0.75rem; padding: 0.3rem 0; border-bottom: 1px solid var(--border); font-size: 0.8125rem; align-items: baseline; }
 .file-index, .file-size { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .file-path { font-family: var(--font-mono); overflow-wrap: anywhere; }
+
+.source-tabs { margin-bottom: 0.75rem; }
+.add-bar { margin-bottom: 0.6rem; }
+.stats-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; margin-bottom: 0.75rem; font-size: 0.8125rem; color: var(--muted-foreground); }
+.row-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.45rem; }
+.inline-btn.danger { color: var(--state-error); border-color: var(--state-error); }
+.progress { height: 0.4rem; border: 1px solid var(--border); background: var(--background); margin-top: 0.35rem; overflow: hidden; }
+.progress span { display: block; height: 100%; background: var(--foreground); }
+.torrent-list, .slsk-results { list-style: none; margin: 0; padding: 0; }
+.torrent-row, .slsk-row { border-bottom: 1px solid var(--border); padding: 0.55rem 0; }
+.torrent-main, .slsk-main { display: flex; align-items: baseline; gap: 0.6rem; }
+.torrent-name, .slsk-filename { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 0.875rem; }
+.torrent-percent { color: var(--muted-foreground); font-variant-numeric: tabular-nums; font-size: 0.8125rem; }
+.slsk-user { flex: 0 0 auto; color: var(--muted-foreground); font-family: var(--font-mono); font-size: 0.75rem; }
+.slsk-row .progress { margin: 0.4rem 0 0; }

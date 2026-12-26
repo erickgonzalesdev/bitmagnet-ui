@@ -2,6 +2,11 @@ use std::time::Duration;
 
 use serde::Serialize;
 
+mod providers;
+pub use providers::{
+    Prowlarr, Qbittorrent, ServiceError, Slskd, SlskdDownloadFile, TorrentAction,
+};
+
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Thin GraphQL client for a single configured bitmagnet instance.
