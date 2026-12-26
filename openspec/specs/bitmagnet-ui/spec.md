@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Provide an alternative read-only web frontend for bitmagnet, served by a small Rust proxy, with a keyboard-driven shell modeled on my other projects.
+Provide an alternative read-only web frontend for bitmagnet: a Next.js panel in a pnpm/Turborepo workspace backed by a small Rust proxy, with a keyboard-driven shell modeled on my other projects.
 
 ## Requirements
 
 ### Requirement: The server proxies a fixed bitmagnet upstream
-The Rust server MUST serve `GET /up`, `GET /api/config`, and `POST /api/graphql`. The GraphQL proxy MUST forward to the upstream configured by `BITMAGNET_URL` only, MUST limit request bodies to 256 KiB, and MUST return `502` with a JSON error when the upstream is unreachable. Client paths MUST serve static assets from `dist/` with `index.html` fallback, and unknown `/api/` paths MUST return `404`.
+The Rust server MUST serve `GET /up`, `GET /api/config`, and `POST /api/graphql`. The GraphQL proxy MUST forward to the upstream configured by `BITMAGNET_URL` only, MUST limit request bodies to 256 KiB, and MUST return `502` with a JSON error when the upstream is unreachable. Unknown `/api/` paths MUST return `404`. The Next.js panel MUST proxy `/up` and `/api/*` to `PANEL_API_ORIGIN` only.
 
 #### Scenario: Proxy a query
 - **WHEN** a client posts a GraphQL query to `/api/graphql`

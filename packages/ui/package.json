@@ -1,0 +1,23 @@
+{
+  "name": "@bitmagnet/ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.tsx",
+    "./tokens.css": "./src/tokens.css",
+    "./primitives.css": "./src/primitives.css",
+    "./shell.css": "./src/shell.css",
+    "./tokens": "./src/tokens.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@bitmagnet/config": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": ">=19"
+  }
+}

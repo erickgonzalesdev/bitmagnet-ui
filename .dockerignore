@@ -1,7 +1,9 @@
 .git
-.gitignore
-target
-node_modules
-dist
-*.log
-.env
+**/node_modules
+**/target
+**/.next
+**/dist
+**/.turbo
+**/coverage
+**/.env
+**/*.log

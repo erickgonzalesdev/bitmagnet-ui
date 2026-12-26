@@ -1,0 +1,138 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { createClient, type Client } from "@bitmagnet/api";
+import { normalizePath, Shell, type Command } from "@bitmagnet/shell";
+import { NotFound } from "./NotFound";
+import { Search } from "./Search";
+import { StatusView } from "./StatusView";
+import { Torrent } from "./Torrent";
+
+const commands: Command[] = [
+  { name: "search", desc: "search torrents [query]" },
+  { name: "status", desc: "bitmagnet status and queue" },
+  { name: "torrent", desc: "open torrent <infoHash>" },
+  { name: "help", desc: "show keys and search syntax" },
+];
+
+const tags = [
+  { key: "s", name: "search", href: "/" },
+  { key: "i", name: "status", href: "/status" },
+];
+
+type Location = { path: string; search: string };
+
+function navigateTo(url: string, replace = false) {
+  const target = new URL(url, window.location.origin);
+  if (target.origin !== window.location.origin) {
+    window.location.href = url;
+    return null;
+  }
+  const next = target.pathname + target.search + target.hash;
+  if (replace) window.history.replaceState(null, "", next);
+  else window.history.pushState(null, "", next);
+  if (!replace) window.scrollTo({ top: 0 });
+  return { path: target.pathname, search: target.search };
+}
+
+export function PanelApp() {
+  const client = useMemo(() => createClient(), []);
+  const [loc, setLoc] = useState<Location>({ path: "/", search: "" });
+  const [config, setConfig] = useState<{ version: string; upstream: string } | null>(null);
+
+  useEffect(() => {
+    const sync = () => setLoc({ path: window.location.pathname, search: window.location.search });
+    sync();
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void client.fetchConfig().then((res) => {
+      if (active && res.ok) setConfig(res.data);
+    });
+    return () => {
+      active = false;
+    };
+  }, [client]);
+
+  useEffect(() => {
+    const path = normalizePath(loc.path);
+    const torrentHash = path.startsWith("/t/") ? decodeURIComponent(path.slice(3)) : null;
+    document.title = path === "/status" ? "status · bitmagnet" : torrentHash !== null ? "torrent · bitmagnet" : "bitmagnet";
+  }, [loc.path]);
+
+  const navigate = useCallback((url: string, opts: { replace?: boolean } = {}) => {
+    const next = navigateTo(url, opts.replace);
+    if (next) setLoc(next);
+  }, []);
+
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+      }
+      const anchor = (event.target as HTMLElement | null)?.closest("a");
+      if (!anchor) return;
+      const href = anchor.getAttribute("href");
+      if (!href || !href.startsWith("/") || href.startsWith("//") || anchor.hasAttribute("download") || anchor.target) return;
+      event.preventDefault();
+      navigate(href);
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, [navigate]);
+
+  const path = normalizePath(loc.path);
+  const torrentHash = path.startsWith("/t/") ? decodeURIComponent(path.slice(3)) : null;
+  const statusText = config ? `${config.upstream} · v${config.version}` : "";
+
+  const onRun = (line: string) => {
+    const name = line.split(/\s+/, 1)[0];
+    const arg = line.slice(name.length).trim();
+    if (name === "status") {
+      navigate("/status");
+      return;
+    }
+    if (name === "help") {
+      return 'press ? for keys · search: "phrase", | or, !not, prefix*, .after';
+    }
+    if (name === "search") {
+      const query = new URLSearchParams();
+      if (arg) query.set("q", arg);
+      navigate(query.toString() ? `/?${query}` : "/");
+      return;
+    }
+    if (name === "torrent") {
+      if (/^[0-9a-fA-F]{40}$/.test(arg)) navigate(`/t/${arg.toLowerCase()}`);
+      else return "torrent: expected a 40-character info hash";
+      return;
+    }
+    return `unknown command: ${name}`;
+  };
+
+  return (
+    <Shell
+      brand="bitmagnet"
+      path={path}
+      tags={tags}
+      status={statusText}
+      commands={commands}
+      onNavigate={navigate}
+      onRun={onRun}
+    >
+      {path === "/status" ? (
+        <StatusView client={client} />
+      ) : torrentHash !== null ? (
+        <Torrent client={client} infoHash={torrentHash} />
+      ) : path === "/" ? (
+        <Search client={client} search={loc.search} navigate={navigate} />
+      ) : (
+        <NotFound path={path} onNavigate={navigate} />
+      )}
+    </Shell>
+  );
+}
+
+export type { Client };

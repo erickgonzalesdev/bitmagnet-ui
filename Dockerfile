@@ -1,26 +1,24 @@
 FROM node:22.24.0-bookworm AS web
 WORKDIR /src
-COPY package.json package-lock.json ./
-RUN npm ci
-COPY index.html vite.config.ts svelte.config.js tsconfig.json components.json ./
-COPY public ./public
-COPY src ./src
-RUN npm run build
+RUN corepack enable
+COPY . .
+RUN pnpm install --frozen-lockfile && pnpm --filter bitmagnet-panel build
 
 FROM rust:1.100.1-bookworm AS build
 WORKDIR /src
-COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
-COPY crates ./crates
+COPY panel/Cargo.toml panel/Cargo.lock panel/rust-toolchain.toml ./
+COPY panel/crates ./crates
 RUN cargo build --release -p bitmagnet-ui
 
-FROM debian:bookworm-slim
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+FROM node:22.24.0-bookworm
 WORKDIR /app
 COPY --from=build /src/target/release/bitmagnet-ui /usr/local/bin/bitmagnet-ui
-COPY --from=web /src/dist ./dist
-ENV BITMAGNET_UI_DIST=/app/dist
+COPY --from=web /src/panel/.next/standalone ./next
+COPY --from=web /src/panel/.next/static ./next/panel/.next/static
+COPY --from=web /src/panel/public ./next/panel/public
+COPY panel/docker-entrypoint.sh /usr/local/bin/panel-entrypoint
+RUN chmod +x /usr/local/bin/panel-entrypoint
 ENV BITMAGNET_URL=http://127.0.0.1:3333
+ENV HOSTNAME=0.0.0.0
 EXPOSE 8080
-CMD ["bitmagnet-ui"]
+CMD ["panel-entrypoint"]

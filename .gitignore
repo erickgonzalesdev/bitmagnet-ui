@@ -1,6 +1,17 @@
-/node_modules
-/dist
-/target
+node_modules/
+.turbo/
+*.tsbuildinfo
+next-env.d.ts
+
+# Build output
+**/dist/
+**/.next/
+**/target/
+**/out/
+
+# Local data and secrets
+.env
+.env.*
+!.env.example
 .DS_Store
 *.log
-.env
