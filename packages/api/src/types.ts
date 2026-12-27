@@ -350,6 +350,18 @@ export interface BookDownloadResult {
   duplicate: boolean;
 }
 
+export interface AppearanceSettings {
+  theme: string;
+  colors: Record<string, string>;
+  fonts: Record<string, string>;
+}
+
+export interface AppearancePatch {
+  theme?: string;
+  colors?: Record<string, string>;
+  fonts?: Record<string, string>;
+}
+
 export interface SettingsView {
   bitmagnetUrl: string;
   prowlarrUrl: string;
@@ -370,6 +382,7 @@ export interface SettingsView {
   libgenSearchPath: string;
   booksDir: string;
   bookSourcePriority: string;
+  appearance: AppearanceSettings;
   storedOverrides: boolean;
 }
 
@@ -393,5 +406,6 @@ export interface SettingsPatch {
   libgenSearchPath?: string;
   booksDir?: string;
   bookSourcePriority?: string;
+  appearance?: AppearancePatch;
   clearSecrets?: string[];
 }

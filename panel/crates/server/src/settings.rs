@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     io::Write,
     path::{Path, PathBuf},
     sync::Arc,
@@ -14,6 +15,185 @@ use url::Url;
 
 use crate::library::Library;
 use crate::{parse_book_priority, Providers, DEFAULT_UPSTREAM};
+
+pub const THEME_NAMES: &[&str] = &[
+    "default",
+    "dark",
+    "gruvbox-dark",
+    "gruvbox-light",
+    "nord",
+    "catppuccin-mocha",
+    "tokyo-night",
+    "dracula",
+    "solarized-dark",
+    "solarized-light",
+];
+
+pub const COLOR_OPTIONS: &[&str] = &[
+    "background",
+    "foreground",
+    "card",
+    "card-foreground",
+    "popover",
+    "popover-foreground",
+    "primary",
+    "primary-foreground",
+    "secondary",
+    "secondary-foreground",
+    "muted",
+    "muted-foreground",
+    "accent",
+    "accent-foreground",
+    "destructive",
+    "border",
+    "input",
+    "ring",
+    "selection-bg",
+    "hover-bg",
+    "focus-ring",
+    "disabled-fg",
+    "state-busy",
+    "state-error",
+];
+
+pub const FONT_OPTIONS: &[&str] = &["default", "monospace", "size"];
+
+fn default_theme() -> String {
+    "default".to_string()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Appearance {
+    #[serde(default = "default_theme")]
+    pub theme: String,
+    #[serde(default)]
+    pub colors: BTreeMap<String, String>,
+    #[serde(default)]
+    pub fonts: BTreeMap<String, String>,
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            theme: default_theme(),
+            colors: BTreeMap::new(),
+            fonts: BTreeMap::new(),
+        }
+    }
+}
+
+fn normalize_theme(raw: &str) -> Option<String> {
+    let cleaned = raw.trim().to_ascii_lowercase();
+    if cleaned.is_empty() {
+        return Some(default_theme());
+    }
+    THEME_NAMES.contains(&cleaned.as_str()).then_some(cleaned)
+}
+
+fn normalize_color_value(raw: &str) -> Result<String, String> {
+    let value = raw.trim();
+    if value.is_empty() {
+        return Err("must not be empty".to_string());
+    }
+    if value.chars().count() > 64 {
+        return Err("is too long".to_string());
+    }
+    let safe = value.chars().all(|ch| {
+        ch.is_ascii_alphanumeric()
+            || matches!(ch, '#' | '%' | '(' | ')' | ',' | '.' | '/' | ' ' | '-' | '+')
+    });
+    if !safe {
+        return Err("contains unsupported characters".to_string());
+    }
+    Ok(value.to_string())
+}
+
+fn normalize_font_value(key: &str, raw: &str) -> Result<String, String> {
+    let value = raw.trim();
+    if value.is_empty() {
+        return Err("must not be empty".to_string());
+    }
+    if key == "size" {
+        if value.len() > 16 {
+            return Err("is too long".to_string());
+        }
+        let valid_unit = ["px", "pt", "%", "rem", "em"]
+            .iter()
+            .any(|unit| value.ends_with(unit));
+        let number = value.trim_end_matches(|ch: char| ch.is_ascii_alphabetic() || ch == '%');
+        let parsed = number.parse::<f32>().ok();
+        if !valid_unit || number.is_empty() || !matches!(parsed, Some(amount) if amount.is_finite() && amount > 0.0 && amount <= 200.0) {
+            return Err("must be a positive length like 14px or 100%".to_string());
+        }
+        return Ok(value.to_string());
+    }
+    if value.chars().count() > 200 {
+        return Err("is too long".to_string());
+    }
+    let safe = value.chars().all(|ch| {
+        ch.is_ascii_alphanumeric()
+            || matches!(ch, ' ' | ',' | '-' | '_' | '.' | '\'' | '"' | '+' | '#')
+    });
+    if !safe {
+        return Err("contains unsupported characters".to_string());
+    }
+    Ok(value.to_string())
+}
+
+fn validate_colors(map: BTreeMap<String, String>) -> Result<BTreeMap<String, String>, String> {
+    let mut result = BTreeMap::new();
+    for (key, raw) in map {
+        if !COLOR_OPTIONS.contains(&key.as_str()) {
+            return Err(format!("unknown color option: colors.{key}"));
+        }
+        let value = normalize_color_value(&raw).map_err(|err| format!("colors.{key}: {err}"))?;
+        result.insert(key, value);
+    }
+    Ok(result)
+}
+
+fn validate_fonts(map: BTreeMap<String, String>) -> Result<BTreeMap<String, String>, String> {
+    let mut result = BTreeMap::new();
+    for (key, raw) in map {
+        if !FONT_OPTIONS.contains(&key.as_str()) {
+            return Err(format!("unknown font option: fonts.{key}"));
+        }
+        let value = normalize_font_value(&key, &raw).map_err(|err| format!("fonts.{key}: {err}"))?;
+        result.insert(key, value);
+    }
+    Ok(result)
+}
+
+impl Appearance {
+    pub fn sanitized(self) -> Self {
+        let theme = normalize_theme(&self.theme).unwrap_or_else(default_theme);
+        let colors = self
+            .colors
+            .into_iter()
+            .filter(|(key, _)| COLOR_OPTIONS.contains(&key.as_str()))
+            .filter_map(|(key, raw)| normalize_color_value(&raw).ok().map(|value| (key, value)))
+            .collect();
+        let fonts = self
+            .fonts
+            .into_iter()
+            .filter(|(key, _)| FONT_OPTIONS.contains(&key.as_str()))
+            .filter_map(|(key, raw)| normalize_font_value(&key, &raw).ok().map(|value| (key, value)))
+            .collect();
+        Self { theme, colors, fonts }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppearancePatch {
+    #[serde(default)]
+    pub theme: Option<String>,
+    #[serde(default)]
+    pub colors: Option<BTreeMap<String, String>>,
+    #[serde(default)]
+    pub fonts: Option<BTreeMap<String, String>>,
+}
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -56,6 +236,8 @@ pub struct StoredSettings {
     pub books_dir: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub book_source_priority: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<Appearance>,
 }
 
 #[derive(Debug, Clone)]
@@ -79,6 +261,7 @@ pub struct Settings {
     pub libgen_search_path: String,
     pub books_dir: String,
     pub book_source_priority: String,
+    pub appearance: Appearance,
 }
 
 fn env_value(name: &str) -> String {
@@ -247,6 +430,10 @@ impl Settings {
                 "",
             ),
             book_source_priority: priority.join(","),
+            appearance: stored
+                .and_then(|value| value.appearance.clone())
+                .unwrap_or_default()
+                .sanitized(),
         }
     }
 
@@ -353,6 +540,7 @@ impl Settings {
             libgen_search_path: self.libgen_search_path.clone(),
             books_dir: self.books_dir.clone(),
             book_source_priority: self.book_source_priority.clone(),
+            appearance: self.appearance.clone(),
             stored_overrides,
         }
     }
@@ -380,6 +568,7 @@ pub struct SettingsView {
     pub libgen_search_path: String,
     pub books_dir: String,
     pub book_source_priority: String,
+    pub appearance: Appearance,
     pub stored_overrides: bool,
 }
 
@@ -424,6 +613,8 @@ pub struct SettingsPatch {
     pub books_dir: Option<String>,
     #[serde(default)]
     pub book_source_priority: Option<String>,
+    #[serde(default)]
+    pub appearance: Option<AppearancePatch>,
     #[serde(default)]
     pub clear_secrets: Vec<String>,
 }
@@ -552,6 +743,20 @@ impl StoredSettings {
         }
         if self.book_source_priority.as_deref().map(str::trim).unwrap_or("").is_empty() {
             self.book_source_priority = Some("annas,libgen".to_string());
+        }
+        if let Some(patch_appearance) = patch.appearance {
+            let mut appearance = self.appearance.clone().unwrap_or_default();
+            if let Some(theme) = patch_appearance.theme {
+                appearance.theme = normalize_theme(&theme)
+                    .ok_or_else(|| format!("unknown theme: {}", theme.trim()))?;
+            }
+            if let Some(colors) = patch_appearance.colors {
+                appearance.colors = validate_colors(colors)?;
+            }
+            if let Some(fonts) = patch_appearance.fonts {
+                appearance.fonts = validate_fonts(fonts)?;
+            }
+            self.appearance = Some(appearance);
         }
 
         let set_secret = |target: &mut Option<String>, name: &str, incoming: Option<String>, max_len: usize| -> Result<(), String> {

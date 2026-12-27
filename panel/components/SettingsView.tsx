@@ -1,8 +1,23 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import type { Client, SettingsPatch, SettingsView as SettingsData } from "@bitmagnet/api";
+import type {
+  AppearanceSettings,
+  Client,
+  SettingsPatch,
+  SettingsView as SettingsData,
+} from "@bitmagnet/api";
 import { Busy, Button, ErrorMessage, Field, Input, Select } from "@bitmagnet/ui";
+import {
+  COLOR_LABELS,
+  COLOR_OPTIONS,
+  colorPickerValue,
+  DEFAULT_APPEARANCE,
+  FONT_LABELS,
+  FONT_OPTIONS,
+  normalizeAppearance,
+  THEME_NAMES,
+} from "@bitmagnet/ui/theme";
 
 type SecretName =
   | "prowlarrApiKey"
@@ -106,10 +121,18 @@ function buildPatch(initial: FormState, form: FormState, clears: Record<SecretNa
   return patch;
 }
 
-export function SettingsView({ client, onUpdated }: { client: Client; onUpdated?: () => void }) {
+export function SettingsView({
+  client,
+  onUpdated,
+}: {
+  client: Client;
+  onUpdated?: (view?: SettingsData) => void;
+}) {
   const [view, setView] = useState<SettingsData | null>(null);
   const [initial, setInitial] = useState<FormState | null>(null);
   const [form, setForm] = useState<FormState | null>(null);
+  const [appearance, setAppearance] = useState<AppearanceSettings>(DEFAULT_APPEARANCE);
+  const [initialAppearance, setInitialAppearance] = useState<AppearanceSettings>(DEFAULT_APPEARANCE);
   const [clears, setClears] = useState<Record<SecretName, boolean>>({ ...emptyClears });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -128,9 +151,12 @@ export function SettingsView({ client, onUpdated }: { client: Client; onUpdated?
       if (!active) return;
       if (res.ok) {
         const next = formFromView(res.data);
+        const nextAppearance = normalizeAppearance(res.data.appearance);
         setView(res.data);
         setInitial(next);
         setForm(next);
+        setAppearance(nextAppearance);
+        setInitialAppearance(nextAppearance);
         setClears({ ...emptyClears });
       } else {
         setError(res.error.message);
@@ -162,10 +188,31 @@ export function SettingsView({ client, onUpdated }: { client: Client; onUpdated?
     }
   }
 
+  function updateColor(token: string, value: string) {
+    setAppearance((current) => {
+      const colors = { ...current.colors };
+      if (value.trim()) colors[token] = value.trim();
+      else delete colors[token];
+      return { ...current, colors };
+    });
+  }
+
+  function updateFont(key: string, value: string) {
+    setAppearance((current) => {
+      const fonts = { ...current.fonts };
+      if (value.trim()) fonts[key] = value.trim();
+      else delete fonts[key];
+      return { ...current, fonts };
+    });
+  }
+
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!initial || !form || !view) return;
     const patch = buildPatch(initial, form, clears);
+    if (JSON.stringify(appearance) !== JSON.stringify(initialAppearance)) {
+      patch.appearance = appearance;
+    }
     if (Object.keys(patch).length === 0) {
       setNotice("No changes to save.");
       setActionError(null);
@@ -181,12 +228,15 @@ export function SettingsView({ client, onUpdated }: { client: Client; onUpdated?
       return;
     }
     const next = formFromView(res.data);
+    const nextAppearance = normalizeAppearance(res.data.appearance);
     setView(res.data);
     setInitial(next);
     setForm(next);
+    setAppearance(nextAppearance);
+    setInitialAppearance(nextAppearance);
     setClears({ ...emptyClears });
     setNotice("Settings saved. Changes applied live.");
-    onUpdated?.();
+    onUpdated?.(res.data);
   }
 
   async function reset() {
@@ -201,12 +251,15 @@ export function SettingsView({ client, onUpdated }: { client: Client; onUpdated?
       return;
     }
     const next = formFromView(res.data);
+    const nextAppearance = normalizeAppearance(res.data.appearance);
     setView(res.data);
     setInitial(next);
     setForm(next);
+    setAppearance(nextAppearance);
+    setInitialAppearance(nextAppearance);
     setClears({ ...emptyClears });
     setNotice("Settings reset to environment defaults.");
-    onUpdated?.();
+    onUpdated?.(res.data);
   }
 
   if (error && !view) {
@@ -281,6 +334,79 @@ export function SettingsView({ client, onUpdated }: { client: Client; onUpdated?
               onChange={(event) => update("bitmagnetUrl", event.target.value)}
               placeholder="http://127.0.0.1:3333"
             />
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-section">
+        <div className="section-head">
+          <h2 className="dash-head">Appearance</h2>
+          <Button
+            variant="quiet"
+            onClick={() =>
+              setAppearance({ ...DEFAULT_APPEARANCE, colors: {}, fonts: {} })
+            }
+          >
+            Reset appearance
+          </Button>
+        </div>
+        <div className="settings-grid">
+          <div className="settings-field">
+            <Field htmlFor="setting-theme">Theme</Field>
+            <Select
+              id="setting-theme"
+              value={appearance.theme}
+              onChange={(event) =>
+                setAppearance((current) => ({ ...current, theme: event.target.value }))
+              }
+            >
+              {THEME_NAMES.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </Select>
+          </div>
+          {FONT_OPTIONS.map((key) => (
+            <div className="settings-field" key={key}>
+              <Field htmlFor={`setting-font-${key}`}>{FONT_LABELS[key]}</Field>
+              <Input
+                id={`setting-font-${key}`}
+                value={appearance.fonts[key] ?? ""}
+                placeholder={key === "size" ? "16px" : "Theme default"}
+                onChange={(event) => updateFont(key, event.target.value)}
+              />
+            </div>
+          ))}
+          <div className="settings-field span-all">
+            <details className="settings-details">
+              <summary>Custom colors ({COLOR_OPTIONS.length} overrides)</summary>
+              <div className="settings-grid settings-colors">
+                {COLOR_OPTIONS.map((token) => (
+                  <div className="settings-field" key={token}>
+                    <Field htmlFor={`setting-color-${token}`}>{COLOR_LABELS[token]}</Field>
+                    <div className="settings-color-row">
+                      <input
+                        type="color"
+                        aria-label={`${COLOR_LABELS[token]} color picker`}
+                        value={colorPickerValue(appearance, token)}
+                        onChange={(event) => updateColor(token, event.target.value)}
+                      />
+                      <Input
+                        id={`setting-color-${token}`}
+                        value={appearance.colors[token] ?? ""}
+                        placeholder={`Theme default (--${token})`}
+                        onChange={(event) => updateColor(token, event.target.value)}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="muted settings-note">
+                Leave blank to inherit the selected theme. Colors accept CSS color values such as #1a1b26 or
+                rgb(20, 20, 20).
+              </p>
+            </details>
           </div>
         </div>
       </section>

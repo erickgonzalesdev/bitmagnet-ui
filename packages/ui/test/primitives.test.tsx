@@ -19,7 +19,7 @@ describe("DOM primitives", () => {
       </Row>,
     );
     const row = screen.getByRole("button", { name: "Row label" });
-    expect(row.getAttribute("aria-selected")).toBe("true");
+    expect(row.getAttribute("aria-pressed")).toBe("true");
     expect(row.getAttribute("aria-current")).toBe("true");
     expect(row.hasAttribute("data-nav")).toBe(true);
   });

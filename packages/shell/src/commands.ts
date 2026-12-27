@@ -45,13 +45,17 @@ export function matchCommand(commands: Command[], query: string, limit = 12): Co
     return values.map((value) => ({ name: value.name, desc: value.desc }));
   }
   const head = commandHead(query);
-  const matched = !head
-    ? commands
-    : commands.filter(
-        (command) =>
-          command.name.startsWith(head) ||
-          command.aliases?.some((alias) => alias.startsWith(head)),
-      );
+  if (!head) return limit > 0 ? commands.slice(0, limit) : commands;
+  const exact = commands.filter(
+    (command) => command.name === head || command.aliases?.includes(head),
+  );
+  const partial = commands.filter(
+    (command) =>
+      !exact.includes(command) &&
+      (command.name.startsWith(head) ||
+        command.aliases?.some((alias) => alias.startsWith(head))),
+  );
+  const matched = [...exact, ...partial];
   return limit > 0 ? matched.slice(0, limit) : matched;
 }
 

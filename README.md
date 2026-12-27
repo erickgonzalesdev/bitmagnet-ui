@@ -17,8 +17,9 @@ It keeps the terminal-style shell conventions: one path per page, a top bar, a b
 - Book search across Anna’s Archive and LibGen with source priority and format/language filters; save results to a local library
 - Local book library with download, delete and an in-browser reader: EPUB chapters/images, PDF, plain text and CBZ comics
 - Status page with health checks, workers, version, provider configuration and recent queue jobs
-- Settings page to edit bitmagnet and provider URLs, credentials and library options in-app; secrets stay server-side, changes apply live, and overrides persist to a server JSON file
-- Keyboard shell: `:` command bar (`search`, `prowlarr`, `books`, `jellyfin`, `torrents`, `soulseek`, `status`, `torrent`, `help`), `/` focus search, `?` help, `f` hints, `j`/`k` navigation, `Escape` close
+- Settings page to edit bitmagnet and provider URLs, credentials, library options and appearance in-app; secrets stay server-side, changes apply live, and overrides persist to a server JSON file
+- qutebrowser-style appearance: full themes/colorschemes plus per-token color and font overrides, configured in Settings or with `:set theme <name>`, `:set colorscheme <name>`, `:set colors.<token> <#hex>`, `:set fonts.ui <stack>` and `:set fonts.size <size>`
+- Keyboard shell: `:` command bar (`search`, `prowlarr`, `books`, `jellyfin`, `torrents`, `soulseek`, `status`, `torrent`, `set`, `help`), `/` focus search, `?` help, `f` hints, `j`/`k` navigation, `Escape` close
 - Bitmagnet itself stays read-only; mutations are explicit qBittorrent/Soulseek actions, library downloads/deletes, and Jellyfin playback progress
 
 ## Quick start
@@ -40,6 +41,8 @@ pnpm --filter bitmagnet-panel start
 Open <http://127.0.0.1:5173>. In development use `pnpm server` and `pnpm dev` (Next.js on `:5173`, proxying `/api` to the Rust server on `:8080`).
 
 Configure providers either with the environment variables below or from the in-app Settings page (`:settings`); saved settings override matching environment values and apply without restarting. Secrets are write-only: the API returns only `*Set` flags, never stored values.
+
+Appearance is configured in Settings or from the command bar, for example `:set colorscheme gruvbox-dark`, `:set colors.background #101010`, `:set fonts.monospace "Fira Code"` or `:set fonts.size 15px`. Available themes are `default`, `dark`, `gruvbox-dark`, `gruvbox-light`, `nord`, `catppuccin-mocha`, `tokyo-night`, `dracula`, `solarized-dark` and `solarized-light`; the `default` theme keeps the current light paper palette. Appearance overrides are stored in the settings JSON file alongside provider settings.
 
 Run all checks:
 
@@ -94,7 +97,7 @@ The container starts the Rust API on an internal port and the Next.js panel on `
 - `GET /up` — health check, returns `ok`
 - `GET /api/config` — UI version and configured upstream
 - `GET /api/settings` — current settings with secrets masked (`*Set` booleans)
-- `PUT /api/settings` — validate, save and apply a partial settings update live; omit secrets to keep them, send `clearSecrets` to remove stored secrets
+- `PUT /api/settings` — validate, save and apply a partial settings update live; omit secrets to keep them, send `clearSecrets` to remove stored secrets; `appearance` accepts `{ theme, colors, fonts }` overrides
 - `DELETE /api/settings` — remove persisted overrides and revert to environment defaults
 - `POST /api/graphql` — forwards the JSON body to the configured bitmagnet `/graphql` endpoint (256 KiB body limit, 20 s timeout)
 - `GET /api/prowlarr/search?q=&categories=&limit=&offset=` — Prowlarr release search

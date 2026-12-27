@@ -58,7 +58,7 @@
 }
 .ui-row:hover { background: var(--hover-bg); }
 .ui-row[aria-current="true"],
-.ui-row[aria-selected="true"],
+.ui-row[aria-pressed="true"],
 .ui-selection { background: var(--selection-bg); }
 
 .ui-toolbar {

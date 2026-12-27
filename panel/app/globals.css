@@ -368,6 +368,10 @@
 .settings-section .section-head { margin-bottom: 0.3rem; padding-bottom: 0.2rem; border-bottom: 1px solid var(--border); }
 .settings-section .section-head .dash-head { margin: 0; padding: 0; border: 0; color: var(--foreground); }
 .settings-grid { display: grid; gap: 0.35rem 0.65rem; grid-template-columns: 1fr; }
+.settings-color-row { display: flex; align-items: center; gap: 0.35rem; }
+.settings-color-row input[type="color"] { width: 1.6rem; height: 1.5rem; padding: 0; border: 1px solid var(--border); background: var(--card); cursor: pointer; }
+.settings-details summary { cursor: pointer; font-size: 0.72rem; color: var(--muted-foreground); }
+.settings-colors { margin-top: 0.4rem; }
 @media (min-width: 48rem) { .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .settings-field, .settings-secret { display: grid; gap: 0.12rem; align-content: start; }
 .settings-field.span-all { grid-column: 1 / -1; }

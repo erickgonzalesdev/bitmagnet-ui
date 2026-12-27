@@ -1021,13 +1021,19 @@ async fn settings_persist_and_apply_live() {
     let initial: Value = serde_json::from_str(&body_text(res).await).unwrap();
     assert_eq!(initial["storedOverrides"], false);
     assert_eq!(initial["prowlarrApiKeySet"], false);
+    assert_eq!(initial["appearance"]["theme"], "default");
 
     let patch = json!({
         "bitmagnetUrl": "http://127.0.0.1:3333",
         "prowlarrUrl": mock,
         "prowlarrApiKey": "secret",
         "booksDir": "/tmp/bitmagnet-books-settings-test",
-        "bookSourcePriority": "libgen,annas"
+        "bookSourcePriority": "libgen,annas",
+        "appearance": {
+            "theme": "nord",
+            "colors": { "background": "#101010" },
+            "fonts": { "monospace": "Fira Code", "size": "15px" }
+        }
     });
     let res = app
         .clone()
@@ -1049,6 +1055,9 @@ async fn settings_persist_and_apply_live() {
     assert_eq!(saved["prowlarrApiKeySet"], true);
     assert_eq!(saved["bookSourcePriority"], "libgen,annas");
     assert_eq!(saved["booksDir"], "/tmp/bitmagnet-books-settings-test");
+    assert_eq!(saved["appearance"]["theme"], "nord");
+    assert_eq!(saved["appearance"]["colors"]["background"], "#101010");
+    assert_eq!(saved["appearance"]["fonts"]["monospace"], "Fira Code");
     assert!(settings_path.exists());
     #[cfg(unix)]
     {
@@ -1079,6 +1088,37 @@ async fn settings_persist_and_apply_live() {
     let reloaded: Value = serde_json::from_str(&body_text(res).await).unwrap();
     assert_eq!(reloaded["prowlarrApiKeySet"], true);
     assert_eq!(reloaded["storedOverrides"], true);
+    assert_eq!(reloaded["appearance"]["theme"], "nord");
+    assert_eq!(reloaded["appearance"]["fonts"]["size"], "15px");
+
+    for invalid in [
+        json!({ "appearance": { "theme": "unknown-theme" } }),
+        json!({ "appearance": { "colors": { "bogus": "#ffffff" } } }),
+        json!({ "appearance": { "colors": { "background": "bad;color" } } }),
+        json!({ "appearance": { "fonts": { "size": "huge" } } }),
+        json!({ "appearance": { "fonts": { "bogus": "serif" } } }),
+    ] {
+        let res = restarted
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri("/api/settings")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(invalid.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+    }
+    let res = restarted
+        .clone()
+        .oneshot(Request::get("/api/settings").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let still: Value = serde_json::from_str(&body_text(res).await).unwrap();
+    assert_eq!(still["appearance"]["theme"], "nord");
 
     let res = restarted
         .clone()
@@ -1135,5 +1175,6 @@ async fn settings_persist_and_apply_live() {
     assert_eq!(res.status(), StatusCode::OK);
     let reset: Value = serde_json::from_str(&body_text(res).await).unwrap();
     assert_eq!(reset["storedOverrides"], false);
+    assert_eq!(reset["appearance"]["theme"], "default");
     assert!(!settings_path.exists());
 }

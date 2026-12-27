@@ -70,7 +70,7 @@ export function Row({
     <button
       type="button"
       className={cx("ui-row", className)}
-      aria-selected={selected || undefined}
+      aria-pressed={selected || undefined}
       aria-current={current ? "true" : undefined}
       data-nav=""
       {...rest}
@@ -82,15 +82,20 @@ export function Row({
 
 export function List({ className, children, ...rest }: HTMLAttributes<HTMLDivElement> & ClassProps) {
   return (
-    <div className={cx("ui-list", className)} role="list" {...rest}>
+    <div className={cx("ui-list", className)} {...rest}>
       {children}
     </div>
   );
 }
 
-export function Field({ className, children, ...rest }: LabelHTMLAttributes<HTMLLabelElement> & ClassProps) {
+export function Field({
+  className,
+  children,
+  htmlFor,
+  ...rest
+}: LabelHTMLAttributes<HTMLLabelElement> & ClassProps) {
   return (
-    <label className={cx("ui-field-label", className)} {...rest}>
+    <label htmlFor={htmlFor} className={cx("ui-field-label", className)} {...rest}>
       {children}
     </label>
   );
@@ -150,7 +155,7 @@ export function ErrorMessage({
 
 export function Selection({ className, children, ...rest }: HTMLAttributes<HTMLDivElement> & ClassProps) {
   return (
-    <div className={cx("ui-selection", className)} aria-selected="true" {...rest}>
+    <div className={cx("ui-selection", className)} {...rest}>
       {children}
     </div>
   );

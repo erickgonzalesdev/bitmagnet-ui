@@ -18,8 +18,17 @@ const commands: Command[] = [
 describe("command matching", () => {
   it("matches command names and aliases", () => {
     expect(matchCommand(commands, "ins").map((item) => item.name)).toEqual(["install"]);
+    expect(matchCommand(commands, "la", 10).map((item) => item.name)).toEqual(["launch"]);
     expect(matchCommand(commands, ":open").map((item) => item.name)).toEqual(["launch"]);
     expect(commandHead(":LAUNCH trainer")).toBe("launch");
+  });
+
+  it("prefers an exact command match over a longer prefix", () => {
+    const extended = [...commands, { name: "logsplus", desc: "longer prefix" }];
+    expect(matchCommand(extended, "logs").map((item) => item.name)).toEqual(["logs", "logsplus"]);
+    expect(commandToRun(extended, "logs tail", matchCommand(extended, "logs tail"), 0)).toBe(
+      "logs tail",
+    );
   });
 
   it("resolves prefix values and completion lines", () => {

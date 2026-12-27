@@ -7,10 +7,22 @@ import {
   jellyfinSearchUrl,
   parseDiscover,
   prowlarrSearchUrl,
+  type AppearanceSettings,
   type Client,
   type Config,
+  type SettingsView as SettingsData,
 } from "@bitmagnet/api";
 import { normalizePath, Shell, type Command } from "@bitmagnet/shell";
+import {
+  applyAppearance,
+  COLOR_OPTIONS,
+  DEFAULT_APPEARANCE,
+  FONT_OPTIONS,
+  normalizeAppearance,
+  THEME_NAMES,
+  type ColorOption,
+  type FontOption,
+} from "@bitmagnet/ui/theme";
 import { BookReader } from "./BookReader";
 import { NotFound } from "./NotFound";
 import { Search } from "./Search";
@@ -29,12 +41,56 @@ const commands: Command[] = [
   { name: "soulseek", desc: "search and download from Soulseek [query]" },
   { name: "status", desc: "bitmagnet status and queue" },
   { name: "settings", desc: "configure bitmagnet and providers" },
+  { name: "set", desc: "set theme, colors.*, or fonts.* option" },
   { name: "torrent", desc: "open torrent <infoHash>" },
   { name: "help", desc: "show keys and search syntax" },
 ];
 
 type Location = { path: string; search: string };
 type NavState = { app: true; depth: number };
+
+function parseSetCommand(
+  arg: string,
+  current: AppearanceSettings,
+): { next: AppearanceSettings; option: string; value: string } | string {
+  const match = arg.match(/^(\S+)\s+([\s\S]+)$/);
+  if (!match) {
+    return "usage: set <option> <value> — e.g. set theme nord, set colors.background #1a1b26, set fonts.monospace \"JetBrains Mono\"";
+  }
+  const option = match[1].toLowerCase();
+  const value = match[2].trim();
+  if (!value) return `set ${option}: value must not be empty`;
+  if (option === "theme" || option === "colorscheme") {
+    const nextTheme = value.toLowerCase();
+    if (!THEME_NAMES.includes(nextTheme as (typeof THEME_NAMES)[number])) {
+      return `set ${option}: unknown theme "${value}" (available: ${THEME_NAMES.join(", ")})`;
+    }
+    return { next: { ...current, theme: nextTheme }, option, value: nextTheme };
+  }
+  if (option.startsWith("colors.")) {
+    const key = option.slice("colors.".length);
+    if (!COLOR_OPTIONS.includes(key as ColorOption)) {
+      return `set ${option}: unknown color option "${key}"`;
+    }
+    return {
+      next: { ...current, colors: { ...current.colors, [key]: value } },
+      option,
+      value,
+    };
+  }
+  if (option.startsWith("fonts.")) {
+    const key = option.slice("fonts.".length);
+    if (!FONT_OPTIONS.includes(key as FontOption)) {
+      return `set ${option}: unknown font option "${key}"`;
+    }
+    return {
+      next: { ...current, fonts: { ...current.fonts, [key]: value } },
+      option,
+      value,
+    };
+  }
+  return `set: unknown setting "${option}" (use theme, colors.<name>, or fonts.<name>)`;
+}
 
 function navState(): NavState | null {
   const state = window.history.state as Partial<NavState> | null;
@@ -58,6 +114,7 @@ export function PanelApp() {
   const [loc, setLoc] = useState<Location>({ path: "/", search: "" });
   const [config, setConfig] = useState<Config | null>(null);
   const [configRefresh, setConfigRefresh] = useState(0);
+  const [appearance, setAppearance] = useState<AppearanceSettings>(DEFAULT_APPEARANCE);
 
   useEffect(() => {
     if (!navState()) {
@@ -82,6 +139,28 @@ export function PanelApp() {
       active = false;
     };
   }, [client, configRefresh]);
+
+  useEffect(() => {
+    let active = true;
+    void client.fetchSettings().then((res) => {
+      if (!active || !res.ok) return;
+      const next = normalizeAppearance(res.data.appearance);
+      setAppearance(next);
+      applyAppearance(next);
+    });
+    return () => {
+      active = false;
+    };
+  }, [client]);
+
+  const settingsUpdated = useCallback((view?: SettingsData) => {
+    if (view?.appearance) {
+      const next = normalizeAppearance(view.appearance);
+      setAppearance(next);
+      applyAppearance(next);
+    }
+    setConfigRefresh((value) => value + 1);
+  }, []);
 
   useEffect(() => {
     const path = normalizePath(loc.path);
@@ -154,9 +233,20 @@ export function PanelApp() {
     { key: "c", name: "Settings", href: "/settings", active: path === "/settings" },
   ];
 
-  const onRun = (line: string) => {
+  const onRun = async (line: string) => {
     const name = line.split(/\s+/, 1)[0];
     const arg = line.slice(name.length).trim();
+    if (name === "set") {
+      const parsed = parseSetCommand(arg, appearance);
+      if (typeof parsed === "string") return parsed;
+      const res = await client.updateSettings({ appearance: parsed.next });
+      if (!res.ok) return `set: ${res.error.message}`;
+      const next = normalizeAppearance(res.data.appearance);
+      setAppearance(next);
+      applyAppearance(next);
+      setConfigRefresh((value) => value + 1);
+      return `set ${parsed.option} = ${parsed.value}`;
+    }
     if (name === "status") {
       navigate("/status");
       return;
@@ -216,7 +306,7 @@ export function PanelApp() {
       {path === "/status" ? (
         <StatusView client={client} />
       ) : path === "/settings" ? (
-        <SettingsView client={client} onUpdated={() => setConfigRefresh((value) => value + 1)} />
+        <SettingsView client={client} onUpdated={settingsUpdated} />
       ) : path === "/torrents" ? (
         <TorrentsView client={client} configured={config?.providers.qbittorrent.configured ?? false} />
       ) : path === "/soulseek" ? (

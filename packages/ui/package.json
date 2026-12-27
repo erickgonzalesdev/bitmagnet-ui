@@ -8,6 +8,7 @@
     "./tokens.css": "./src/tokens.css",
     "./primitives.css": "./src/primitives.css",
     "./shell.css": "./src/shell.css",
+    "./theme": "./src/theme.ts",
     "./tokens": "./src/tokens.ts"
   },
   "scripts": {

@@ -81,6 +81,7 @@ const settingsView = {
   libgenSearchPath: "",
   booksDir: "",
   bookSourcePriority: "annas,libgen",
+  appearance: { theme: "default", colors: {}, fonts: {} },
   storedOverrides: false,
 };
 
@@ -92,6 +93,7 @@ const fetchMock = vi.fn((url: string, init?: RequestInit) => {
       return json({
         ...settingsView,
         ...patch,
+        appearance: patch.appearance ?? settingsView.appearance,
         prowlarrApiKey: undefined,
         prowlarrApiKeySet: Boolean(patch.prowlarrApiKey) || settingsView.prowlarrApiKeySet,
         storedOverrides: true,
@@ -284,6 +286,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
   enabled = [];
   fetchMock.mockClear();
+  document.documentElement.removeAttribute("style");
+  document.documentElement.removeAttribute("data-theme");
+  document.documentElement.classList.remove("dark");
 });
 
 describe("panel app", () => {
@@ -421,6 +426,48 @@ describe("panel app", () => {
     expect(
       fetchMock.mock.calls.some(([url, init]) => url === "/api/settings" && init?.method === "DELETE"),
     ).toBe(true);
+  });
+
+  it("configures theme, colors, fonts and supports the :set command", async () => {
+    vi.stubGlobal("fetch", fetchMock);
+    window.history.replaceState(null, "", "/settings");
+    render(<PanelApp />);
+    expect(await screen.findByText("Appearance")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "nord" } });
+    fireEvent.change(screen.getByLabelText("Background color picker"), { target: { value: "#123456" } });
+    expect((screen.getByLabelText("Background") as HTMLInputElement).value).toBe("#123456");
+    fireEvent.change(screen.getByLabelText("UI font"), { target: { value: "Inter" } });
+    fireEvent.change(screen.getByLabelText("Base size"), { target: { value: "15px" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(screen.getByText(/Settings saved/)).toBeTruthy());
+    const setCall = fetchMock.mock.calls.find(
+      ([url, init]) => url === "/api/settings" && init?.method === "PUT",
+    );
+    expect(JSON.parse(String(setCall?.[1]?.body))).toEqual({
+      appearance: {
+        theme: "nord",
+        colors: { background: "#123456" },
+        fonts: { default: "Inter", size: "15px" },
+      },
+    });
+    expect(document.documentElement.dataset.theme).toBe("nord");
+    expect(document.documentElement.style.getPropertyValue("--background")).toBe("#123456");
+    expect(document.documentElement.style.getPropertyValue("--font-sans")).toBe("Inter");
+    expect(document.documentElement.style.fontSize).toBe("15px");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+
+    fetchMock.mockClear();
+    fireEvent.keyDown(document.body, { key: ":" });
+    const command = await screen.findByLabelText("Command");
+    fireEvent.change(command, { target: { value: "set colorscheme dracula" } });
+    fireEvent.keyDown(command, { key: "Enter" });
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("dracula"));
+    expect(document.documentElement.style.getPropertyValue("--background")).toBe("#123456");
+    expect(document.documentElement.style.getPropertyValue("--font-sans")).toBe("Inter");
+    const commandCall = fetchMock.mock.calls.find(
+      ([url, init]) => url === "/api/settings" && init?.method === "PUT",
+    );
+    expect(JSON.parse(String(commandCall?.[1]?.body)).appearance.theme).toBe("dracula");
   });
 
   it("shows Soulseek results and downloads files", async () => {
