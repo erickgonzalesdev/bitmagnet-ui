@@ -16,28 +16,28 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
-  min-height: 1.75rem;
-  padding: 0 0.5rem;
-  border: 1px solid var(--border);
+  min-height: 1.55rem;
+  padding: 0 0.4rem;
+  border: 1px solid transparent;
   border-radius: var(--radius);
   background: transparent;
-  color: var(--foreground);
+  color: var(--primary);
   font: inherit;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
 }
-.ui-control:hover:not(:disabled) { background: var(--selection-bg); }
-.ui-control:active:not(:disabled) { background: var(--muted); }
+.ui-control:hover:not(:disabled) { background: var(--hover-bg); border-color: var(--border); color: var(--foreground); }
+.ui-control:active:not(:disabled) { background: var(--selection-bg); }
 .ui-control:disabled,
 .ui-control[aria-disabled="true"] { color: var(--disabled-fg); cursor: not-allowed; }
 .ui-control-primary { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
-.ui-control-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 86%, var(--background)); }
+.ui-control-primary:hover:not(:disabled) { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 86%, var(--background)); color: var(--primary-foreground); }
 .ui-control-quiet { border-color: transparent; background: transparent; color: var(--muted-foreground); }
-.ui-control-quiet:hover:not(:disabled) { background: var(--hover-bg); color: var(--foreground); }
-.ui-control-destructive { border-color: color-mix(in srgb, var(--state-error) 45%, var(--border)); color: var(--state-error); }
-.ui-control-destructive:hover:not(:disabled) { background: color-mix(in srgb, var(--state-error) 10%, transparent); }
+.ui-control-quiet:hover:not(:disabled) { background: var(--hover-bg); border-color: transparent; color: var(--foreground); }
+.ui-control-destructive { border-color: transparent; color: var(--state-error); }
+.ui-control-destructive:hover:not(:disabled) { border-color: color-mix(in srgb, var(--state-error) 45%, var(--border)); background: color-mix(in srgb, var(--state-error) 10%, transparent); color: var(--state-error); }
 
 .ui-row {
   display: flex;
@@ -45,15 +45,15 @@
   justify-content: space-between;
   gap: var(--space-3);
   width: 100%;
-  min-height: var(--row-height);
-  padding: 0.15rem 0.25rem;
+  min-height: 1.65rem;
+  padding: 0.1rem 0.25rem;
   border: 0;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
   border-radius: var(--radius);
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   text-align: left;
 }
 .ui-row:hover { background: var(--hover-bg); }
@@ -65,31 +65,31 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
 .ui-field {
   width: 100%;
-  min-height: 1.85rem;
-  padding: 0.2rem 0.45rem;
+  min-height: 1.6rem;
+  padding: 0.15rem 0.4rem;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--card);
+  background: var(--muted);
   color: var(--foreground);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.78rem;
 }
 .ui-field:hover { border-color: var(--input); }
 .ui-field:focus { border-color: var(--focus-ring); outline: 1px solid var(--focus-ring); outline-offset: -1px; }
-.ui-field::placeholder { color: var(--muted-foreground); opacity: 0.8; }
-.ui-field-label { display: grid; gap: 0.15rem; font-size: 0.75rem; font-weight: 500; }
+.ui-field::placeholder { color: var(--muted-foreground); opacity: 0.75; }
+.ui-field-label { display: grid; gap: 0.12rem; font-size: 0.72rem; font-weight: 500; }
 
 .ui-message {
   display: block;
   min-height: auto;
   margin: 0;
   color: var(--muted-foreground);
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   line-height: 1.4;
 }
 .ui-message.ui-error { color: var(--state-error); }
@@ -97,18 +97,19 @@
 .ui-empty {
   display: flex;
   align-items: center;
-  min-height: 2.25rem;
-  padding: 0.25rem 0.1rem;
+  min-height: 2rem;
+  padding: 0.35rem 0.5rem;
   color: var(--muted-foreground);
-  font-size: 0.75rem;
+  font-size: 0.74rem;
 }
 
 .ui-busy {
   display: flex;
   align-items: center;
-  min-height: 2.25rem;
+  min-height: 2rem;
+  padding: 0.35rem 0.5rem;
   color: var(--state-busy);
-  font-size: 0.75rem;
+  font-size: 0.74rem;
 }
 .ui-busy::before {
   content: "";
