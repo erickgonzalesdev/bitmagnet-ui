@@ -107,8 +107,9 @@ struct JellyfinItemsQuery {
 }
 
 async fn jellyfin_status(State(state): State<AppState>) -> Response {
-    let Some(jellyfin) = state.providers.jellyfin.as_ref() else {
-        return not_configured("jellyfin", "Set JELLYFIN_URL and JELLYFIN_API_KEY");
+    let providers = state.providers();
+    let Some(jellyfin) = providers.jellyfin.as_ref() else {
+        return not_configured("jellyfin", "configure it in Settings");
     };
     match jellyfin.public_info().await {
         Ok(info) => Json(info).into_response(),
@@ -120,8 +121,9 @@ async fn jellyfin_items(
     State(state): State<AppState>,
     Query(query): Query<JellyfinItemsQuery>,
 ) -> Response {
-    let Some(jellyfin) = state.providers.jellyfin.as_ref() else {
-        return not_configured("jellyfin", "Set JELLYFIN_URL and JELLYFIN_API_KEY");
+    let providers = state.providers();
+    let Some(jellyfin) = providers.jellyfin.as_ref() else {
+        return not_configured("jellyfin", "configure it in Settings");
     };
     let search = query.q.unwrap_or_default();
     let search = search.trim();
@@ -166,8 +168,9 @@ async fn jellyfin_item(State(state): State<AppState>, Path(id): Path<String>) ->
     if !valid_id(&id) {
         return bad_request("invalid item id");
     }
-    let Some(jellyfin) = state.providers.jellyfin.as_ref() else {
-        return not_configured("jellyfin", "Set JELLYFIN_URL and JELLYFIN_API_KEY");
+    let providers = state.providers();
+    let Some(jellyfin) = providers.jellyfin.as_ref() else {
+        return not_configured("jellyfin", "configure it in Settings");
     };
     match jellyfin.item(&id).await {
         Ok(item) => Json(jellyfin_item_json(item)).into_response(),
@@ -188,8 +191,9 @@ async fn jellyfin_image(
     if !valid_id(&id) {
         return bad_request("invalid item id");
     }
-    let Some(jellyfin) = state.providers.jellyfin.as_ref() else {
-        return not_configured("jellyfin", "Set JELLYFIN_URL and JELLYFIN_API_KEY");
+    let providers = state.providers();
+    let Some(jellyfin) = providers.jellyfin.as_ref() else {
+        return not_configured("jellyfin", "configure it in Settings");
     };
     let width = query.max_width.unwrap_or(360).clamp(80, 1200);
     match jellyfin.image(&id, Some(width)).await {
@@ -221,8 +225,9 @@ async fn jellyfin_stream(
         "audio" => JellyfinStreamKind::Audio,
         _ => return bad_request("stream kind must be video or audio"),
     };
-    let Some(jellyfin) = state.providers.jellyfin.as_ref() else {
-        return not_configured("jellyfin", "Set JELLYFIN_URL and JELLYFIN_API_KEY");
+    let providers = state.providers();
+    let Some(jellyfin) = providers.jellyfin.as_ref() else {
+        return not_configured("jellyfin", "configure it in Settings");
     };
     let range = headers
         .get(header::RANGE)
@@ -316,7 +321,8 @@ async fn books_search(
     let limit = query.limit.unwrap_or(25).clamp(1, 50);
     let format = clean_text(query.format.as_deref(), 12);
     let language = clean_text(query.language.as_deref(), 12);
-    let providers = &state.providers;
+    let providers = state.providers();
+    let providers = &providers;
     let mut items: Vec<BookResult> = Vec::new();
     let mut errors: Vec<ProviderError> = Vec::new();
     let mut attempted = 0usize;
@@ -471,7 +477,7 @@ async fn resolve_book_link(
             let Some(provider) = providers.annas_archive.as_ref() else {
                 return Err(not_configured(
                     "annasArchive",
-                    "Set ANNAS_ARCHIVE_URL to download from Anna's Archive",
+                    "configure it in Settings to download from Anna's Archive",
                 ));
             };
             match provider.resolve_download(md5).await {
@@ -483,7 +489,7 @@ async fn resolve_book_link(
             let Some(provider) = providers.libgen.as_ref() else {
                 return Err(not_configured(
                     "libgen",
-                    "Set LIBGEN_URL to download from LibGen",
+                    "configure it in Settings to download from LibGen",
                 ));
             };
             match provider.resolve_download(md5).await {
@@ -510,13 +516,14 @@ async fn books_download(
     let Some(source) = canonical_book_source(&request.source) else {
         return bad_request("source must be annas or libgen");
     };
-    let Some(library) = state.providers.library.as_ref() else {
-        return not_configured("library", "Set BOOKS_DIR to enable book downloads");
+    let providers = state.providers();
+    let Some(library) = providers.library.as_ref() else {
+        return not_configured("library", "configure BOOKS_DIR in Settings to enable book downloads");
     };
     if let Ok(Some(existing)) = library.find_by_source(source, &md5).await {
         return Json(json!({ "book": existing, "duplicate": true })).into_response();
     }
-    let url = match resolve_book_link(&state.providers, source, &md5).await {
+    let url = match resolve_book_link(&providers, source, &md5).await {
         Ok(url) => url,
         Err(response) => return response,
     };
@@ -556,11 +563,12 @@ async fn books_download(
 // --- Library ---
 
 fn library_not_configured() -> Response {
-    not_configured("library", "Set BOOKS_DIR to enable the book library")
+    not_configured("library", "configure BOOKS_DIR in Settings to enable the book library")
 }
 
 async fn library_list(State(state): State<AppState>) -> Response {
-    let Some(library) = state.providers.library.as_ref() else {
+    let providers = state.providers();
+    let Some(library) = providers.library.as_ref() else {
         return library_not_configured();
     };
     match library.list().await {
@@ -576,7 +584,8 @@ async fn library_remove(State(state): State<AppState>, Path(id): Path<String>) -
     if !valid_id(&id) {
         return bad_request("invalid book id");
     }
-    let Some(library) = state.providers.library.as_ref() else {
+    let providers = state.providers();
+    let Some(library) = providers.library.as_ref() else {
         return library_not_configured();
     };
     match library.remove(&id).await {
@@ -605,7 +614,8 @@ async fn book_file_response(
     if !valid_id(id) {
         return bad_request("invalid book id");
     }
-    let Some(library) = state.providers.library.as_ref() else {
+    let providers = state.providers();
+    let Some(library) = providers.library.as_ref() else {
         return library_not_configured();
     };
     let book = match library.get(id).await {

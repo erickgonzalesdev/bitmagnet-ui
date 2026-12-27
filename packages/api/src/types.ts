@@ -349,3 +349,49 @@ export interface BookDownloadResult {
   book: LibraryBook;
   duplicate: boolean;
 }
+
+export interface SettingsView {
+  bitmagnetUrl: string;
+  prowlarrUrl: string;
+  prowlarrApiKeySet: boolean;
+  qbittorrentUrl: string;
+  qbittorrentUsername: string;
+  qbittorrentPasswordSet: boolean;
+  slskdUrl: string;
+  slskdApiKeySet: boolean;
+  jellyfinUrl: string;
+  jellyfinApiKeySet: boolean;
+  jellyfinUserId: string;
+  jellyfinUserName: string;
+  annasArchiveUrl: string;
+  annasArchiveApiKeySet: boolean;
+  annasArchiveCookieSet: boolean;
+  libgenUrl: string;
+  libgenSearchPath: string;
+  booksDir: string;
+  bookSourcePriority: string;
+  storedOverrides: boolean;
+}
+
+export interface SettingsPatch {
+  bitmagnetUrl?: string;
+  prowlarrUrl?: string;
+  prowlarrApiKey?: string;
+  qbittorrentUrl?: string;
+  qbittorrentUsername?: string;
+  qbittorrentPassword?: string;
+  slskdUrl?: string;
+  slskdApiKey?: string;
+  jellyfinUrl?: string;
+  jellyfinApiKey?: string;
+  jellyfinUserId?: string;
+  jellyfinUserName?: string;
+  annasArchiveUrl?: string;
+  annasArchiveApiKey?: string;
+  annasArchiveCookie?: string;
+  libgenUrl?: string;
+  libgenSearchPath?: string;
+  booksDir?: string;
+  bookSourcePriority?: string;
+  clearSecrets?: string[];
+}

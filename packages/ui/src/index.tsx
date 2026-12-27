@@ -2,6 +2,7 @@ import type {
   ButtonHTMLAttributes,
   HTMLAttributes,
   InputHTMLAttributes,
+  LabelHTMLAttributes,
   ReactNode,
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
@@ -87,7 +88,7 @@ export function List({ className, children, ...rest }: HTMLAttributes<HTMLDivEle
   );
 }
 
-export function Field({ className, children, ...rest }: HTMLAttributes<HTMLLabelElement> & ClassProps) {
+export function Field({ className, children, ...rest }: LabelHTMLAttributes<HTMLLabelElement> & ClassProps) {
   return (
     <label className={cx("ui-field-label", className)} {...rest}>
       {children}

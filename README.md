@@ -17,6 +17,7 @@ It keeps the terminal-style shell conventions: one path per page, a top bar, a b
 - Book search across Anna’s Archive and LibGen with source priority and format/language filters; save results to a local library
 - Local book library with download, delete and an in-browser reader: EPUB chapters/images, PDF, plain text and CBZ comics
 - Status page with health checks, workers, version, provider configuration and recent queue jobs
+- Settings page to edit bitmagnet and provider URLs, credentials and library options in-app; secrets stay server-side, changes apply live, and overrides persist to a server JSON file
 - Keyboard shell: `:` command bar (`search`, `prowlarr`, `books`, `jellyfin`, `torrents`, `soulseek`, `status`, `torrent`, `help`), `/` focus search, `?` help, `f` hints, `j`/`k` navigation, `Escape` close
 - Bitmagnet itself stays read-only; mutations are explicit qBittorrent/Soulseek actions, library downloads/deletes, and Jellyfin playback progress
 
@@ -37,6 +38,8 @@ pnpm --filter bitmagnet-panel start
 ```
 
 Open <http://127.0.0.1:5173>. In development use `pnpm server` and `pnpm dev` (Next.js on `:5173`, proxying `/api` to the Rust server on `:8080`).
+
+Configure providers either with the environment variables below or from the in-app Settings page (`:settings`); saved settings override matching environment values and apply without restarting. Secrets are write-only: the API returns only `*Set` flags, never stored values.
 
 Run all checks:
 
@@ -74,20 +77,25 @@ pnpm check
 | `LIBGEN_SEARCH_PATH` | `/index.php` | Path used for LibGen search requests |
 | `BOOKS_DIR` | — | Directory where downloaded books are stored (enables book library) |
 | `BOOK_SOURCE_PRIORITY` | `annas,libgen` | Comma-separated book source search order |
+| `BITMAGNET_UI_CONFIG` | `data/settings.json` | Path for persisted in-app settings overrides (set to relocate; keep server-side and on a mounted volume in Docker) |
 
 ## Docker
 
 ```sh
 docker build -t bitmagnet-ui .
-docker run --rm -p 8080:8080 -e BITMAGNET_URL=http://host.docker.internal:3333 bitmagnet-ui
+docker run --rm -p 8080:8080 -v bitmagnet-ui-settings:/app/data \
+  -e BITMAGNET_URL=http://host.docker.internal:3333 bitmagnet-ui
 ```
 
-The container starts the Rust API on an internal port and the Next.js panel on `8080`, which proxies `/api/*` and `/up` to it.
+The container starts the Rust API on an internal port and the Next.js panel on `8080`, which proxies `/api/*` and `/up` to it. Mount `/app/data` (or set `BITMAGNET_UI_CONFIG`) to persist settings saved in the in-app Settings page. The container runs as root by default, so if you point `BOOKS_DIR` at a host bind mount, make sure it is writable by the container.
 
 ## API
 
 - `GET /up` — health check, returns `ok`
 - `GET /api/config` — UI version and configured upstream
+- `GET /api/settings` — current settings with secrets masked (`*Set` booleans)
+- `PUT /api/settings` — validate, save and apply a partial settings update live; omit secrets to keep them, send `clearSecrets` to remove stored secrets
+- `DELETE /api/settings` — remove persisted overrides and revert to environment defaults
 - `POST /api/graphql` — forwards the JSON body to the configured bitmagnet `/graphql` endpoint (256 KiB body limit, 20 s timeout)
 - `GET /api/prowlarr/search?q=&categories=&limit=&offset=` — Prowlarr release search
 - `GET /api/torrents` — qBittorrent version, transfer info and torrent list
@@ -108,7 +116,7 @@ The container starts the Rust API on an internal port and the Next.js panel on `
 - `GET /api/library/:id/file` — inline book file with `Range` support; `/download` sends an attachment
 - other `/api/` paths — `404`
 
-All upstream URLs and credentials come only from server environment variables; clients cannot choose them, and unconfigured providers return `503`.
+All upstream URLs and credentials are configured server-side through environment variables or the in-app Settings API, which persists overrides to `BITMAGNET_UI_CONFIG` (`data/settings.json` by default); saved non-empty fields override matching environment values. Clients can only reach fixed `/api/*` routes, cannot choose arbitrary upstream URLs, and never receive stored secrets; unconfigured providers return `503`.
 
 ## Layout
 
@@ -119,7 +127,7 @@ packages/shell     keyboard shell, commands, URL helpers
 packages/ui        tokens, primitives and shell CSS
 panel              Next.js panel, app routes, components, tests, Rust workspace
 panel/crates/core  bitmagnet GraphQL client, provider clients (Prowlarr, qBittorrent, slskd, Jellyfin, Anna’s Archive, LibGen), version
-panel/crates/server Axum proxy, provider routes, media/library/book endpoints, config, tests
+panel/crates/server Axum proxy, provider routes, media/library/book endpoints, settings store and routes, config, tests
 scripts            workspace checks
 ```
 

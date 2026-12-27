@@ -1,6 +1,7 @@
 use std::{
     net::SocketAddr,
     path::{Component, Path, PathBuf},
+    sync::{Arc, RwLock},
 };
 
 use axum::{
@@ -11,8 +12,8 @@ use axum::{
     Json, Router,
 };
 use bitmagnet_ui_core::{
-    AnnasArchive, Jellyfin, Libgen, Prowlarr, Qbittorrent, ServiceError, Slskd,
-    SlskdDownloadFile, TorrentAction, Upstream, VERSION,
+    AnnasArchive, Jellyfin, Libgen, Prowlarr, Qbittorrent, ServiceError, Slskd, SlskdDownloadFile,
+    TorrentAction, Upstream, VERSION,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -20,8 +21,13 @@ use tokio::net::TcpListener;
 
 mod library;
 mod media;
+mod settings;
 
 pub use library::{Library, LibraryBook, NewLibraryBook};
+pub use settings::{
+    delete_stored, load_stored, save_stored, Settings, SettingsPatch, SettingsStore, SettingsView,
+    StoredSettings,
+};
 
 pub const DEFAULT_UPSTREAM: &str = "http://127.0.0.1:3333";
 const MAX_GRAPHQL_BODY: usize = 256 * 1024;
@@ -60,77 +66,94 @@ pub fn parse_book_priority(value: Option<&str>) -> Vec<String> {
 }
 
 pub fn providers_from_env() -> Providers {
-    let env = |name: &str| std::env::var(name).ok().filter(|value| !value.trim().is_empty());
-    let prowlarr = match (env("PROWLARR_URL"), env("PROWLARR_API_KEY")) {
-        (Some(base), Some(key)) => Some(Prowlarr::new(&base, &key)),
-        _ => None,
-    };
-    let qbittorrent = env("QBITTORRENT_URL").map(|base| {
-        Qbittorrent::new(
-            &base,
-            &std::env::var("QBITTORRENT_USERNAME").unwrap_or_default(),
-            &std::env::var("QBITTORRENT_PASSWORD").unwrap_or_default(),
-        )
-    });
-    let soulseek = env("SLSKD_URL").map(|base| {
-        Slskd::new(
-            &base,
-            &std::env::var("SLSKD_API_KEY").unwrap_or_default(),
-        )
-    });
-    let jellyfin = match (env("JELLYFIN_URL"), env("JELLYFIN_API_KEY")) {
-        (Some(base), Some(key)) => Some(
-            Jellyfin::new(&base, &key).with_user(
-                env("JELLYFIN_USER_ID").as_deref(),
-                env("JELLYFIN_USER_NAME").as_deref(),
-            ),
-        ),
-        _ => None,
-    };
-    let annas_archive = env("ANNAS_ARCHIVE_URL").map(|base| {
-        let key = env("ANNAS_ARCHIVE_API_KEY").or_else(|| env("ANNAS_SECRET_KEY"));
-        let cookie = env("ANNAS_ARCHIVE_COOKIE");
-        AnnasArchive::new(&base, key.as_deref(), cookie.as_deref())
-    });
-    let libgen = env("LIBGEN_URL").map(|base| {
-        Libgen::new(&base, env("LIBGEN_SEARCH_PATH").as_deref())
-    });
-    let library = env("BOOKS_DIR").map(Library::new);
-    let book_priority = parse_book_priority(env("BOOK_SOURCE_PRIORITY").as_deref());
-    Providers {
-        prowlarr,
-        qbittorrent,
-        soulseek,
-        jellyfin,
-        annas_archive,
-        libgen,
-        library,
-        book_priority,
-    }
+    Settings::from_env().providers()
+}
+
+#[derive(Clone)]
+pub struct Runtime {
+    pub upstream: Upstream,
+    pub providers: Providers,
+    pub settings: Settings,
 }
 
 #[derive(Clone)]
 pub struct AppState {
-    pub upstream: Upstream,
     pub dist: PathBuf,
-    pub providers: Providers,
+    runtime: Arc<RwLock<Runtime>>,
+    settings_store: Option<SettingsStore>,
 }
 
 impl AppState {
-    pub fn new(upstream: Upstream, dist: PathBuf) -> Self {
+    fn from_parts(dist: PathBuf, runtime: Runtime, settings_store: Option<SettingsStore>) -> Self {
         Self {
-            upstream,
             dist,
-            providers: providers_from_env(),
+            runtime: Arc::new(RwLock::new(runtime)),
+            settings_store,
         }
     }
 
-    pub fn with_providers(upstream: Upstream, dist: PathBuf, providers: Providers) -> Self {
-        Self {
+    pub fn new(upstream: Upstream, dist: PathBuf) -> Self {
+        let mut settings = Settings::from_env();
+        settings.bitmagnet_url = upstream.base().to_string();
+        let providers = settings.providers();
+        let runtime = Runtime {
             upstream,
-            dist,
             providers,
-        }
+            settings,
+        };
+        Self::from_parts(dist, runtime, None)
+    }
+
+    pub fn with_providers(upstream: Upstream, dist: PathBuf, providers: Providers) -> Self {
+        let mut settings = Settings::from_env();
+        settings.bitmagnet_url = upstream.base().to_string();
+        let runtime = Runtime {
+            upstream,
+            providers,
+            settings,
+        };
+        Self::from_parts(dist, runtime, None)
+    }
+
+    pub fn load(dist: PathBuf) -> Result<Self, String> {
+        Self::load_with_path(dist, settings::default_settings_path())
+    }
+
+    pub fn load_with_path(dist: PathBuf, path: PathBuf) -> Result<Self, String> {
+        let stored = load_stored(&path)?;
+        let settings = Settings::from_env_and_stored(stored.as_ref());
+        let runtime = Runtime {
+            upstream: settings.upstream(),
+            providers: settings.providers(),
+            settings,
+        };
+        Ok(Self::from_parts(
+            dist,
+            runtime,
+            Some(SettingsStore::new(path)),
+        ))
+    }
+
+    pub fn runtime(&self) -> Runtime {
+        self.runtime
+            .read()
+            .unwrap_or_else(|err| err.into_inner())
+            .clone()
+    }
+
+    pub fn upstream(&self) -> Upstream {
+        self.runtime().upstream
+    }
+
+    pub fn providers(&self) -> Providers {
+        self.runtime().providers
+    }
+
+    fn replace_runtime(&self, runtime: Runtime) {
+        *self
+            .runtime
+            .write()
+            .unwrap_or_else(|err| err.into_inner()) = runtime;
     }
 }
 
@@ -172,6 +195,10 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/up", get(|| async { "ok" }))
         .route("/api/config", get(config))
+        .route(
+            "/api/settings",
+            get(settings_get).put(settings_update).delete(settings_reset),
+        )
         .route("/api/graphql", post(graphql))
         .route("/api/prowlarr/search", get(prowlarr_search))
         .route("/api/torrents", get(torrent_list))
@@ -192,7 +219,7 @@ pub async fn serve(addr: SocketAddr, dist: PathBuf) -> Result<(), String> {
     let listener = TcpListener::bind(addr)
         .await
         .map_err(|err| format!("bind {addr}: {err}"))?;
-    let state = AppState::new(upstream_from_env(), dist);
+    let state = AppState::load(dist)?;
     axum::serve(listener, router(state))
         .await
         .map_err(|err| err.to_string())
@@ -224,41 +251,103 @@ struct ConfigResponse {
 }
 
 async fn config(State(state): State<AppState>) -> Json<ConfigResponse> {
+    let runtime = state.runtime();
+    let providers = &runtime.providers;
     let provider = |configured: bool, url: Option<&str>| ProviderConfig {
         configured,
         url: url.map(str::to_string),
     };
     Json(ConfigResponse {
         version: VERSION,
-        upstream: state.upstream.base().to_string(),
+        upstream: runtime.upstream.base().to_string(),
         providers: ConfigProviders {
             prowlarr: provider(
-                state.providers.prowlarr.is_some(),
-                state.providers.prowlarr.as_ref().map(|item| item.base()),
+                providers.prowlarr.is_some(),
+                providers.prowlarr.as_ref().map(|item| item.base()),
             ),
             qbittorrent: provider(
-                state.providers.qbittorrent.is_some(),
-                state.providers.qbittorrent.as_ref().map(|item| item.base()),
+                providers.qbittorrent.is_some(),
+                providers.qbittorrent.as_ref().map(|item| item.base()),
             ),
             soulseek: provider(
-                state.providers.soulseek.is_some(),
-                state.providers.soulseek.as_ref().map(|item| item.base()),
+                providers.soulseek.is_some(),
+                providers.soulseek.as_ref().map(|item| item.base()),
             ),
             jellyfin: provider(
-                state.providers.jellyfin.is_some(),
-                state.providers.jellyfin.as_ref().map(|item| item.base()),
+                providers.jellyfin.is_some(),
+                providers.jellyfin.as_ref().map(|item| item.base()),
             ),
-            library: provider(state.providers.library.is_some(), None),
+            library: provider(providers.library.is_some(), None),
             annas_archive: provider(
-                state.providers.annas_archive.is_some(),
-                state.providers.annas_archive.as_ref().map(|item| item.base()),
+                providers.annas_archive.is_some(),
+                providers.annas_archive.as_ref().map(|item| item.base()),
             ),
             libgen: provider(
-                state.providers.libgen.is_some(),
-                state.providers.libgen.as_ref().map(|item| item.base()),
+                providers.libgen.is_some(),
+                providers.libgen.as_ref().map(|item| item.base()),
             ),
         },
     })
+}
+
+async fn settings_get(State(state): State<AppState>) -> Json<SettingsView> {
+    let runtime = state.runtime();
+    let stored = state
+        .settings_store
+        .as_ref()
+        .map(SettingsStore::exists)
+        .unwrap_or(false);
+    Json(runtime.settings.view(stored))
+}
+
+async fn settings_update(
+    State(state): State<AppState>,
+    body: Result<Json<SettingsPatch>, JsonRejection>,
+) -> Response {
+    let patch = match parse_json(body) {
+        Ok(patch) => patch,
+        Err(response) => return response,
+    };
+    let Some(store) = state.settings_store.clone() else {
+        return server_error("settings storage is unavailable");
+    };
+    let _guard = store.lock_owned().await;
+    let mut stored = match load_stored(store.path()) {
+        Ok(value) => value.unwrap_or_default(),
+        Err(err) => return server_error(err),
+    };
+    if let Err(err) = stored.apply_patch(patch) {
+        return bad_request(err);
+    }
+    if let Err(err) = save_stored(store.path(), &stored) {
+        return server_error(err);
+    }
+    let settings = Settings::from_env_and_stored(Some(&stored));
+    let view = settings.view(true);
+    state.replace_runtime(Runtime {
+        upstream: settings.upstream(),
+        providers: settings.providers(),
+        settings,
+    });
+    Json(view).into_response()
+}
+
+async fn settings_reset(State(state): State<AppState>) -> Response {
+    let Some(store) = state.settings_store.clone() else {
+        return server_error("settings storage is unavailable");
+    };
+    let _guard = store.lock_owned().await;
+    if let Err(err) = delete_stored(store.path()) {
+        return server_error(err);
+    }
+    let settings = Settings::from_env_and_stored(None);
+    let view = settings.view(false);
+    state.replace_runtime(Runtime {
+        upstream: settings.upstream(),
+        providers: settings.providers(),
+        settings,
+    });
+    Json(view).into_response()
 }
 
 async fn graphql(
@@ -269,7 +358,8 @@ async fn graphql(
         Ok(body) => body,
         Err(response) => return response,
     };
-    match state.upstream.forward(&body).await {
+    let upstream = state.upstream();
+    match upstream.forward(&body).await {
         Ok(res) => {
             let status = StatusCode::from_u16(res.status).unwrap_or(StatusCode::BAD_GATEWAY);
             (
@@ -282,7 +372,7 @@ async fn graphql(
         Err(err) => (
             StatusCode::BAD_GATEWAY,
             Json(json!({
-                "error": format!("bitmagnet unreachable at {}: {err}", state.upstream.graphql_url())
+                "error": format!("bitmagnet unreachable at {}: {err}", upstream.graphql_url())
             })),
         )
             .into_response(),
@@ -342,8 +432,9 @@ async fn prowlarr_search(
     State(state): State<AppState>,
     Query(params): Query<ProwlarrQuery>,
 ) -> Response {
-    let Some(client) = state.providers.prowlarr.as_ref() else {
-        return not_configured("prowlarr", "set PROWLARR_URL and PROWLARR_API_KEY");
+    let providers = state.providers();
+    let Some(client) = providers.prowlarr.as_ref() else {
+        return not_configured("prowlarr", "configure it in Settings");
     };
     let query = params.q.unwrap_or_default().trim().to_string();
     if query.is_empty() {
@@ -364,11 +455,9 @@ async fn prowlarr_search(
 }
 
 async fn torrent_list(State(state): State<AppState>) -> Response {
-    let Some(client) = state.providers.qbittorrent.as_ref() else {
-        return not_configured(
-            "qbittorrent",
-            "set QBITTORRENT_URL (and optional QBITTORRENT_USERNAME/QBITTORRENT_PASSWORD)",
-        );
+    let providers = state.providers();
+    let Some(client) = providers.qbittorrent.as_ref() else {
+        return not_configured("qbittorrent", "configure it in Settings");
     };
     match tokio::join!(
         client.version(),
@@ -402,8 +491,9 @@ async fn torrent_add(
     State(state): State<AppState>,
     body: Result<Json<AddTorrentRequest>, JsonRejection>,
 ) -> Response {
-    let Some(client) = state.providers.qbittorrent.as_ref() else {
-        return not_configured("qbittorrent", "set QBITTORRENT_URL");
+    let providers = state.providers();
+    let Some(client) = providers.qbittorrent.as_ref() else {
+        return not_configured("qbittorrent", "configure it in Settings");
     };
     let request = match parse_json(body) {
         Ok(request) => request,
@@ -437,8 +527,9 @@ async fn torrent_action(
     State(state): State<AppState>,
     body: Result<Json<TorrentActionRequest>, JsonRejection>,
 ) -> Response {
-    let Some(client) = state.providers.qbittorrent.as_ref() else {
-        return not_configured("qbittorrent", "set QBITTORRENT_URL");
+    let providers = state.providers();
+    let Some(client) = providers.qbittorrent.as_ref() else {
+        return not_configured("qbittorrent", "configure it in Settings");
     };
     let request = match parse_json(body) {
         Ok(request) => request,
@@ -464,8 +555,9 @@ async fn torrent_action(
 }
 
 async fn soulseek_status(State(state): State<AppState>) -> Response {
-    let Some(client) = state.providers.soulseek.as_ref() else {
-        return not_configured("soulseek", "set SLSKD_URL and SLSKD_API_KEY");
+    let providers = state.providers();
+    let Some(client) = providers.soulseek.as_ref() else {
+        return not_configured("soulseek", "configure it in Settings");
     };
     match tokio::join!(client.server_state(), client.transfers()) {
         (Ok(server), Ok(transfers)) => Json(json!({
@@ -492,8 +584,9 @@ async fn soulseek_search(
     State(state): State<AppState>,
     body: Result<Json<SoulseekSearchRequest>, JsonRejection>,
 ) -> Response {
-    let Some(client) = state.providers.soulseek.as_ref() else {
-        return not_configured("soulseek", "set SLSKD_URL");
+    let providers = state.providers();
+    let Some(client) = providers.soulseek.as_ref() else {
+        return not_configured("soulseek", "configure it in Settings");
     };
     let request = match parse_json(body) {
         Ok(request) => request,
@@ -513,8 +606,9 @@ async fn soulseek_search_status(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<String>,
 ) -> Response {
-    let Some(client) = state.providers.soulseek.as_ref() else {
-        return not_configured("soulseek", "set SLSKD_URL");
+    let providers = state.providers();
+    let Some(client) = providers.soulseek.as_ref() else {
+        return not_configured("soulseek", "configure it in Settings");
     };
     if id.trim().is_empty() {
         return bad_request("search id is required");
@@ -535,8 +629,9 @@ async fn soulseek_download(
     State(state): State<AppState>,
     body: Result<Json<SoulseekDownloadRequest>, JsonRejection>,
 ) -> Response {
-    let Some(client) = state.providers.soulseek.as_ref() else {
-        return not_configured("soulseek", "set SLSKD_URL");
+    let providers = state.providers();
+    let Some(client) = providers.soulseek.as_ref() else {
+        return not_configured("soulseek", "configure it in Settings");
     };
     let request = match parse_json(body) {
         Ok(request) => request,
@@ -566,8 +661,9 @@ async fn soulseek_action(
     State(state): State<AppState>,
     body: Result<Json<SoulseekActionRequest>, JsonRejection>,
 ) -> Response {
-    let Some(client) = state.providers.soulseek.as_ref() else {
-        return not_configured("soulseek", "set SLSKD_URL");
+    let providers = state.providers();
+    let Some(client) = providers.soulseek.as_ref() else {
+        return not_configured("soulseek", "configure it in Settings");
     };
     let request = match parse_json(body) {
         Ok(request) => request,

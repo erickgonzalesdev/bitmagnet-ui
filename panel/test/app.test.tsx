@@ -61,7 +61,45 @@ function json(body: unknown, status = 200) {
   return Promise.resolve(new Response(JSON.stringify(body), { status }));
 }
 
+const settingsView = {
+  bitmagnetUrl: "http://bitmagnet:3333",
+  prowlarrUrl: "",
+  prowlarrApiKeySet: false,
+  qbittorrentUrl: "",
+  qbittorrentUsername: "",
+  qbittorrentPasswordSet: false,
+  slskdUrl: "",
+  slskdApiKeySet: false,
+  jellyfinUrl: "",
+  jellyfinApiKeySet: false,
+  jellyfinUserId: "",
+  jellyfinUserName: "",
+  annasArchiveUrl: "",
+  annasArchiveApiKeySet: false,
+  annasArchiveCookieSet: false,
+  libgenUrl: "",
+  libgenSearchPath: "",
+  booksDir: "",
+  bookSourcePriority: "annas,libgen",
+  storedOverrides: false,
+};
+
 const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+  if (url === "/api/settings") {
+    const method = init?.method ?? "GET";
+    if (method === "PUT") {
+      const patch = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return json({
+        ...settingsView,
+        ...patch,
+        prowlarrApiKey: undefined,
+        prowlarrApiKeySet: Boolean(patch.prowlarrApiKey) || settingsView.prowlarrApiKeySet,
+        storedOverrides: true,
+      });
+    }
+    if (method === "DELETE") return json(settingsView);
+    return json(settingsView);
+  }
   if (url === "/api/config") {
     return json({
       version: "dev",
@@ -344,6 +382,35 @@ describe("panel app", () => {
         "/api/jellyfin/stream/audio/song-1",
       ),
     );
+  });
+
+  it("edits and resets settings", async () => {
+    vi.stubGlobal("fetch", fetchMock);
+    window.history.replaceState(null, "", "/settings");
+    render(<PanelApp />);
+    expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
+    const urlInput = await screen.findByLabelText("Prowlarr URL");
+    fireEvent.change(urlInput, { target: { value: "http://prowlarr:9696" } });
+    fireEvent.change(screen.getByLabelText("Prowlarr API key"), { target: { value: "secret" } });
+    fireEvent.click(screen.getByRole("button", { name: "save settings" }));
+    await waitFor(() => expect(screen.getByText(/Settings saved/)).toBeTruthy());
+    const savedCall = fetchMock.mock.calls.find(
+      ([url, init]) => url === "/api/settings" && init?.method === "PUT",
+    );
+    expect(savedCall).toBeTruthy();
+    expect(JSON.parse(String(savedCall?.[1]?.body))).toEqual({
+      prowlarrUrl: "http://prowlarr:9696",
+      prowlarrApiKey: "secret",
+    });
+    expect((screen.getByLabelText("Prowlarr API key") as HTMLInputElement).value).toBe("");
+    expect(screen.getAllByText(/set/).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "reset to environment defaults" }));
+    fireEvent.click(screen.getByRole("button", { name: "confirm reset" }));
+    await waitFor(() => expect(screen.getByText(/Settings reset/)).toBeTruthy());
+    expect(
+      fetchMock.mock.calls.some(([url, init]) => url === "/api/settings" && init?.method === "DELETE"),
+    ).toBe(true);
   });
 
   it("shows Soulseek results and downloads files", async () => {

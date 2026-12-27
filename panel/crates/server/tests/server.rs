@@ -991,3 +991,149 @@ async fn unconfigured_media_providers_return_503() {
         .unwrap();
     assert_eq!(res.status(), StatusCode::SERVICE_UNAVAILABLE);
 }
+
+#[tokio::test]
+async fn settings_persist_and_apply_live() {
+    let mock = spawn(Router::new().route(
+        "/api/v1/search",
+        get(|| async {
+            Json(json!([{
+                "title": "Saved Release",
+                "indexer": "Demo",
+                "protocol": "torrent",
+                "size": 42,
+                "seeders": 1,
+                "magnetUrl": "magnet:?xt=urn:btih:saved"
+            }]))
+        }),
+    ))
+    .await;
+    let dir = dist();
+    let settings_path = dir.path().join("data/settings.json");
+    let app = router(AppState::load_with_path(dir.path().to_path_buf(), settings_path.clone()).unwrap());
+
+    let res = app
+        .clone()
+        .oneshot(Request::get("/api/settings").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let initial: Value = serde_json::from_str(&body_text(res).await).unwrap();
+    assert_eq!(initial["storedOverrides"], false);
+    assert_eq!(initial["prowlarrApiKeySet"], false);
+
+    let patch = json!({
+        "bitmagnetUrl": "http://127.0.0.1:3333",
+        "prowlarrUrl": mock,
+        "prowlarrApiKey": "secret",
+        "booksDir": "/tmp/bitmagnet-books-settings-test",
+        "bookSourcePriority": "libgen,annas"
+    });
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::PUT)
+                .uri("/api/settings")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(patch.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = body_text(res).await;
+    assert!(!body.contains("\"prowlarrApiKey\""));
+    let saved: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(saved["storedOverrides"], true);
+    assert_eq!(saved["prowlarrApiKeySet"], true);
+    assert_eq!(saved["bookSourcePriority"], "libgen,annas");
+    assert_eq!(saved["booksDir"], "/tmp/bitmagnet-books-settings-test");
+    assert!(settings_path.exists());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&settings_path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::get("/api/prowlarr/search?q=saved")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let payload: Value = serde_json::from_str(&body_text(res).await).unwrap();
+    assert_eq!(payload[0]["title"], "Saved Release");
+
+    let restarted = router(AppState::load_with_path(dir.path().to_path_buf(), settings_path.clone()).unwrap());
+    let res = restarted
+        .clone()
+        .oneshot(Request::get("/api/settings").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let reloaded: Value = serde_json::from_str(&body_text(res).await).unwrap();
+    assert_eq!(reloaded["prowlarrApiKeySet"], true);
+    assert_eq!(reloaded["storedOverrides"], true);
+
+    let res = restarted
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::PUT)
+                .uri("/api/settings")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({ "clearSecrets": ["prowlarrApiKey"] }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let cleared: Value = serde_json::from_str(&body_text(res).await).unwrap();
+    assert_eq!(cleared["prowlarrApiKeySet"], false);
+    let res = restarted
+        .clone()
+        .oneshot(
+            Request::get("/api/prowlarr/search?q=saved")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+    let res = restarted
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::PUT)
+                .uri("/api/settings")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "clearSecrets": ["password"] }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+
+    let res = restarted
+        .oneshot(
+            Request::builder()
+                .method(Method::DELETE)
+                .uri("/api/settings")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let reset: Value = serde_json::from_str(&body_text(res).await).unwrap();
+    assert_eq!(reset["storedOverrides"], false);
+    assert!(!settings_path.exists());
+}
