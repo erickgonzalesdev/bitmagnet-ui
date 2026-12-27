@@ -121,6 +121,39 @@ describe("Shell keyboard modes", () => {
     expect(onResult).toHaveBeenCalledTimes(1);
   });
 
+  it("switches focus areas with Tab and leaves a field with Escape", () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      () => ({ width: 100, height: 20, left: 10, top: 10, right: 110, bottom: 30, x: 10, y: 10, toJSON: () => ({}) }),
+    );
+    render(
+      <Shell brand="bitmagnet" path="/" tags={[]} bindings={[]} commands={commands} onNavigate={() => {}} onRun={() => {}}>
+        <aside data-shell-region="side">
+          <button type="button">Filter</button>
+          <button type="button">Sort</button>
+        </aside>
+        <section data-shell-region="main">
+          <a href="/t/abc">Result</a>
+          <input aria-label="site query" />
+        </section>
+      </Shell>,
+    );
+    const field = screen.getByLabelText("site query");
+    field.focus();
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(document.activeElement).not.toBe(field);
+    expect(document.body.dataset.vimMode).toBe("normal");
+
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Filter" }));
+    fireEvent.keyDown(window, { key: "j" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sort" }));
+
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "bitmagnet" }));
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Filter" }));
+  });
+
   it("pages results and uses the back callback", () => {
     const onNext = vi.fn();
     const onPrev = vi.fn();

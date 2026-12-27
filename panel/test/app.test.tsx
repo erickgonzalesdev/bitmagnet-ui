@@ -302,7 +302,14 @@ describe("panel app", () => {
     expect(screen.queryByRole("heading", { name: "Search" })).toBeNull();
     const layout = view.container.querySelector(".search-layout");
     expect(layout?.firstElementChild?.classList.contains("facets")).toBe(true);
-    expect(layout?.querySelector(".results-pane .search-head input")).toBeTruthy();
+    expect(layout?.firstElementChild?.getAttribute("data-shell-region")).toBe("side");
+    const head = layout?.querySelector(".results-pane .search-head");
+    expect(head?.querySelector("input")).toBeTruthy();
+    expect(head?.querySelector(".results-bar")).toBeNull();
+    expect(head?.querySelector(".main-meta .results-count")?.textContent).toContain("Page 1");
+    expect(head?.querySelector("[data-page-prev]")).toBeTruthy();
+    expect(head?.querySelector("[data-page-next]")).toBeTruthy();
+    expect(view.container.querySelector(".pager")).toBeNull();
     expect(screen.getByText("The.Matrix.1999.1080p.BluRay.x264-GROUP")).toBeTruthy();
     expect(await screen.findByText("vdev")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /add to qbit/i })).toBeNull();

@@ -205,18 +205,23 @@ export function ProwlarrSearch({
           ) : null}
         </form>
 
-        <div className="tabs" role="tablist" aria-label="Media type">
-          {MEDIA_FILTERS.map((filter) => (
-            <button
-              key={filter.value}
-              type="button"
-              className={view.media === filter.value ? "tab here" : "tab"}
-              aria-pressed={view.media === filter.value}
-              onClick={() => setMedia(filter.value)}
-            >
-              {filter.label}
-            </button>
-          ))}
+        <div className="main-toolbar">
+          <div className="tabs" role="tablist" aria-label="Media type">
+            {MEDIA_FILTERS.map((filter) => (
+              <button
+                key={filter.value}
+                type="button"
+                className={view.media === filter.value ? "tab here" : "tab"}
+                aria-pressed={view.media === filter.value}
+                onClick={() => setMedia(filter.value)}
+              >
+                {filter.label}
+              </button>
+            ))}
+          </div>
+          <div className="main-meta">
+            <span className="results-count">{countLabel}</span>
+          </div>
         </div>
       </div>
 
@@ -226,10 +231,6 @@ export function ProwlarrSearch({
             <ErrorMessage>{actionError}</ErrorMessage>
           </div>
         ) : null}
-
-        <div className="results-bar">
-          <span className="results-count">{countLabel}</span>
-        </div>
 
         {body}
       </section>

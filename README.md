@@ -8,7 +8,7 @@ It keeps the terminal-style shell conventions: one path per page, a top bar, a b
 
 - Bitmagnet search with its query syntax (`"phrase"`, `|`, `!`, `*`, `.after`, groups)
 - Content type tabs with counts and contextual facets: source, tag, file type, language, genre, resolution, video source, year
-- Sort and pagination, synced to the URL so searches are shareable
+- Sort and pagination, synced to the URL so searches are shareable, in a sticky main toolbar with result counts
 - Prowlarr indexer search with media filters (video, audio, books, games, other) and send-to-qBittorrent
 - Torrent detail page with magnet link, overview, metadata and file list
 - qBittorrent manager: transfer stats, add magnets/URLs, filter, pause/resume/delete
@@ -19,7 +19,7 @@ It keeps the terminal-style shell conventions: one path per page, a top bar, a b
 - Status page with health checks, workers, version, provider configuration and recent queue jobs
 - Settings page to edit bitmagnet and provider URLs, credentials, library options and appearance in-app; secrets stay server-side, changes apply live, and overrides persist to a server JSON file
 - qutebrowser-style appearance: full themes/colorschemes plus per-token color and font overrides, configured in Settings or with `:set theme <name>`, `:set colorscheme <name>`, `:set colors.<token> <#hex>`, `:set fonts.ui <stack>` and `:set fonts.size <size>`
-- Keyboard shell: `:` command bar (`search`, `prowlarr`, `books`, `jellyfin`, `torrents`, `soulseek`, `status`, `torrent`, `set`, `help`), `/` focus search, `?` help, `f` hints, `j`/`k` navigation, `Escape` close
+- Keyboard shell: `:` command bar (`search`, `prowlarr`, `books`, `jellyfin`, `torrents`, `soulseek`, `status`, `torrent`, `set`, `help`), `/` focus search, `?` help, `f` hints, `j`/`k` navigation, `Tab`/`Shift-Tab` switch focus areas (main, side panel, top bar), `Escape` leave fields/search bar and close
 - Bitmagnet itself stays read-only; mutations are explicit qBittorrent/Soulseek actions, library downloads/deletes, and Jellyfin playback progress
 
 ## Quick start

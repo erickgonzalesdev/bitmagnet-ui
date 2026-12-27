@@ -364,6 +364,11 @@ export function BooksView({
             </Button>
           ) : null}
         </form>
+        {booksConfigured ? (
+          <div className="main-meta">
+            <span className="results-count">{searchCountLabel(loading, result, view.q)}</span>
+          </div>
+        ) : null}
       </div>
 
       {actionError ? (
@@ -378,14 +383,8 @@ export function BooksView({
       ) : null}
 
       <section className="results-pane" aria-busy={loading}>
-        <h2 className="dash-head">Book search</h2>
         {booksConfigured ? (
-          <>
-            <div className="results-bar">
-              <span className="results-count">{searchCountLabel(loading, result, view.q)}</span>
-            </div>
-            {searchBody}
-          </>
+          searchBody
         ) : (
           <div className="notice">
             <p>Anna’s Archive and LibGen are not configured.</p>

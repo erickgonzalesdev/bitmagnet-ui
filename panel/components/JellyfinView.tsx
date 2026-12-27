@@ -248,6 +248,9 @@ export function JellyfinView({
             </Button>
           ) : null}
         </form>
+        <div className="main-meta">
+          <span className="results-count">{summaryText()}</span>
+        </div>
       </div>
 
       {statusError ? (
@@ -268,9 +271,6 @@ export function JellyfinView({
 
       <div className="jellyfin-layout">
         <section className="results-pane jellyfin-results" aria-busy={loading}>
-          <div className="results-bar">
-            <span className="results-count">{summaryText()}</span>
-          </div>
           {renderResults()}
         </section>
 

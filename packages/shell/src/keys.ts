@@ -56,17 +56,45 @@ function visibleControl(el: HTMLElement): boolean {
   return rect.width > 0 && rect.height > 0;
 }
 
-export function navItems(): HTMLElement[] {
-  const root = document.getElementById("content") ?? document;
-  return [...root.querySelectorAll<HTMLElement>("a, button, select, [data-nav]")].filter(visibleControl);
+export const REGION_ORDER = ["main", "side", "top"] as const;
+
+const CONTROL_SELECTOR = "a, button, select, [data-nav]";
+
+export function regionOf(el: HTMLElement): string | null {
+  const region = el.closest<HTMLElement>("[data-shell-region]");
+  return region?.dataset.shellRegion ?? null;
 }
 
-export function moveNav(delta: number) {
-  const items = navItems();
+export function navItems(region?: string | null): HTMLElement[] {
+  const root = region === "top" ? document : (document.getElementById("content") ?? document);
+  return [...root.querySelectorAll<HTMLElement>(CONTROL_SELECTOR)].filter(
+    (el) => visibleControl(el) && (!region || regionOf(el) === region),
+  );
+}
+
+export function availableRegions(order: readonly string[] = REGION_ORDER): string[] {
+  return order.filter((region) => navItems(region).length > 0);
+}
+
+export function nextRegion(current: string, delta: number, order: readonly string[] = REGION_ORDER): string | null {
+  const regions = availableRegions(order);
+  if (!regions.length) return null;
+  const index = regions.indexOf(current);
+  const nextIndex = index < 0 ? 0 : (index + delta + regions.length) % regions.length;
+  return regions[nextIndex] ?? null;
+}
+
+export function focusNavItem(region: string, where: "first" | "last" = "first") {
+  const items = navItems(region);
+  focusNav(where === "first" ? items[0] : items[items.length - 1]);
+}
+
+export function moveNav(delta: number, region?: string | null) {
+  const items = navItems(region);
   if (!items.length) return;
   const active =
     document.activeElement instanceof HTMLElement
-      ? document.activeElement.closest<HTMLElement>("a, button, select, [data-nav]") ?? document.activeElement
+      ? document.activeElement.closest<HTMLElement>(CONTROL_SELECTOR) ?? document.activeElement
       : null;
   let index = active ? items.findIndex((item) => item === active || item.contains(active)) : -1;
   if (index < 0 && lastNav?.isConnected) index = items.indexOf(lastNav);
@@ -75,8 +103,8 @@ export function moveNav(delta: number) {
   focusNav(items[nextIndex]);
 }
 
-export function jumpNav(where: "first" | "last") {
-  const items = navItems();
+export function jumpNav(where: "first" | "last", region?: string | null) {
+  const items = navItems(region);
   focusNav(where === "first" ? items[0] : items[items.length - 1]);
 }
 

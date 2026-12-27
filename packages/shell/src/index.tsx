@@ -15,14 +15,18 @@ import {
   type Command,
 } from "./commands";
 import {
+  availableRegions,
   currentAppCommand,
   currentAppKeys,
   defaultBindings,
   findBinding,
+  focusNavItem,
   followNav,
   hintTargets,
   jumpNav,
   moveNav,
+  nextRegion,
+  regionOf,
   typingTarget,
   type AppCommandHandler,
   type AppKeysHandler,
@@ -78,6 +82,7 @@ export function Shell({
   const [hints, setHints] = useState<HintBox[]>([]);
   const [hintQuery, setHintQuery] = useState("");
   const [pending, setPending] = useState("");
+  const [region, setRegion] = useState("main");
   const hintEls = useRef<{ el: HTMLElement; label: string }[]>([]);
   const history = useRef<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -85,6 +90,10 @@ export function Shell({
   const helpRef = useRef<HTMLDivElement>(null);
 
   const matches = useMemo(() => matchCommand(commands, query, 12), [commands, query]);
+
+  useEffect(() => {
+    setRegion("main");
+  }, [path]);
 
   const setMode = useCallback((next: Mode) => {
     setModeState(next);
@@ -154,6 +163,16 @@ export function Shell({
     [hintQuery, setMode],
   );
 
+  const cycleRegion = useCallback(
+    (reverse: boolean) => {
+      const next = nextRegion(region, reverse ? -1 : 1);
+      if (!next) return;
+      setRegion(next);
+      focusNavItem(next);
+    },
+    [region],
+  );
+
   const onKey = useCallback(
     (event: KeyboardEvent) => {
       if (help && (event.key === "Escape" || event.key === "?" || event.key === "q")) {
@@ -176,8 +195,21 @@ export function Shell({
       const activeAppKeys = appKeys ?? currentAppKeys();
       if (activeAppKeys && activeAppKeys(event, mode)) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const typing = typingTarget(event.target) && !(event.target instanceof HTMLSelectElement);
+      if (event.key === "Tab" && !typing) {
+        event.preventDefault();
+        cycleRegion(event.shiftKey);
+        return;
+      }
+      if (event.key === "Escape" && typingTarget(event.target)) {
+        event.preventDefault();
+        setPending("");
+        setMode("normal");
+        (document.activeElement as HTMLElement | null)?.blur();
+        return;
+      }
       if (typingTarget(event.target) && mode !== "normal") return;
-      if (typingTarget(event.target) && event.key !== "Escape") return;
+      if (typingTarget(event.target)) return;
       if (mode === "normal" && !typingTarget(event.target)) {
         const binding = findBinding(event.key, bindings);
         if (binding) {
@@ -227,26 +259,27 @@ export function Shell({
         onNavigate(tag.href);
         return;
       }
+      const activeRegion = availableRegions().includes(region) ? region : "main";
       if (event.key === "j" || event.key === "ArrowDown") {
         event.preventDefault();
-        moveNav(1);
+        moveNav(1, activeRegion);
         return;
       }
       if (event.key === "k" || event.key === "ArrowUp") {
         event.preventDefault();
-        moveNav(-1);
+        moveNav(-1, activeRegion);
         return;
       }
       if (event.key === "g") {
         if (pending === "g") {
-          jumpNav("first");
+          jumpNav("first", activeRegion);
           setPending("");
         } else setPending("g");
         return;
       }
       if (event.key === "G") {
         event.preventDefault();
-        jumpNav("last");
+        jumpNav("last", activeRegion);
         return;
       }
       if (event.key === "Enter" || event.key === "l" || event.key === "ArrowRight") {
@@ -281,15 +314,19 @@ export function Shell({
       }
       setPending("");
     },
-    [appKeys, bindings, execute, flash, help, mode, onBack, onNavigate, openHints, path, pending, setMode, tags, typeHint],
+    [appKeys, bindings, cycleRegion, execute, flash, help, mode, onBack, onNavigate, openHints, path, pending, region, setMode, tags, typeHint],
   );
 
   const onFocus = useCallback(
     (event: FocusEvent) => {
       if (mode === "command" || mode === "hint") return;
+      if (event.target instanceof HTMLElement) {
+        const focusedRegion = regionOf(event.target);
+        if (focusedRegion && focusedRegion !== region) setRegion(focusedRegion);
+      }
       if (typingTarget(event.target) && !(event.target instanceof HTMLSelectElement)) setMode("insert");
     },
-    [mode, setMode],
+    [mode, region, setMode],
   );
 
   const onBlur = useCallback(() => {
@@ -361,8 +398,8 @@ export function Shell({
   };
 
   return (
-    <div className="shell">
-      <header className="topbar">
+    <div className="shell" data-active-region={region}>
+      <header className="topbar" data-shell-region="top">
         <div className="topbar-inner">
           <a
             className="brand"
@@ -402,7 +439,7 @@ export function Shell({
         </div>
       </header>
 
-      <main id="content" className="work">
+      <main id="content" className="work" data-shell-region="main">
         {children}
       </main>
 
@@ -453,7 +490,7 @@ export function Shell({
       <footer className="statusline ui-status">
         <div className="statusline-inner">
           <span className="status-hint" title={message}>
-            {message || "j/k move · Enter open · h back · [ ] page · : commands · ? help"}
+            {message || "j/k move · Enter open · Tab area · h back · [ ] page · : commands · ? help"}
           </span>
           <span className="mono status-path">{path}</span>
         </div>
@@ -493,11 +530,11 @@ export function Shell({
               <kbd>g</kbd> top · <kbd>G</kbd> end
             </p>
             <p>
-              <kbd>[</kbd> previous page · <kbd>]</kbd> next page · <kbd>Esc</kbd> leave field · <kbd>Tab</kbd> next
-              control
+              <kbd>[</kbd> previous page · <kbd>]</kbd> next page · <kbd>Esc</kbd> leave field and return to normal
             </p>
             <p>
-              <kbd>/</kbd> search · <kbd>f</kbd> jump to control · <kbd>?</kbd> this list
+              <kbd>Tab</kbd> / <kbd>Shift-Tab</kbd> switch area (main, side, top) · <kbd>/</kbd> search · <kbd>f</kbd> jump to control
+              · <kbd>?</kbd> this list
             </p>
             <p>
               Type <kbd>:</kbd> for a command. Tab completes. Up and Down move the command list.

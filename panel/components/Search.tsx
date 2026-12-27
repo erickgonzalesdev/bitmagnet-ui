@@ -297,34 +297,13 @@ function BitmagnetSearch({
             </li>
           ))}
         </ul>
-        <div className="pager">
-          <button
-            type="button"
-            className="inline-btn"
-            data-page-prev=""
-            disabled={view.page <= 1 || loading}
-            onClick={() => setPage(view.page - 1)}
-          >
-            Previous
-          </button>
-          <span className="muted">Page {view.page}</span>
-          <button
-            type="button"
-            className="inline-btn"
-            data-page-next=""
-            disabled={loading || !result.hasNextPage}
-            onClick={() => setPage(view.page + 1)}
-          >
-            Next
-          </button>
-        </div>
       </>
     );
   }
 
   return (
       <div className="search-layout">
-        <aside className="facets" aria-label="Filters">
+        <aside className="facets" aria-label="Filters" data-shell-region="side">
           {facetGroups.map((facet) => (
             <div className="facet-group" key={facet.key}>
               <button
@@ -372,7 +351,7 @@ function BitmagnetSearch({
           ))}
         </aside>
 
-        <section className="results-pane" aria-busy={loading}>
+        <section className="results-pane" aria-busy={loading} data-shell-region="main">
           <div className="search-head">
             <form className="searchbar" onSubmit={submitQuery}>
               <Input
@@ -393,30 +372,75 @@ function BitmagnetSearch({
               ) : null}
             </form>
 
-            <div className="tabs" role="tablist" aria-label="Content type">
-              <button
-                type="button"
-                className={view.type === "" ? "tab here" : "tab"}
-                aria-pressed={view.type === ""}
-                onClick={() => setType("")}
-              >
-                All
-              </button>
-              {contentTypeTabs.map((tab) => (
+            <div className="main-toolbar">
+              <div className="tabs" role="tablist" aria-label="Content type">
                 <button
-                  key={tab.value}
                   type="button"
-                  className={view.type === tab.value ? "tab here" : "tab"}
-                  aria-pressed={view.type === tab.value}
-                  onClick={() => setType(tab.value)}
+                  className={view.type === "" ? "tab here" : "tab"}
+                  aria-pressed={view.type === ""}
+                  onClick={() => setType("")}
                 >
-                  {tab.label}
-                  <span className="count">
-                    {tab.isEstimate ? "~" : ""}
-                    {tab.count}
-                  </span>
+                  All
                 </button>
-              ))}
+                {contentTypeTabs.map((tab) => (
+                  <button
+                    key={tab.value}
+                    type="button"
+                    className={view.type === tab.value ? "tab here" : "tab"}
+                    aria-pressed={view.type === tab.value}
+                    onClick={() => setType(tab.value)}
+                  >
+                    {tab.label}
+                    <span className="count">
+                      {tab.isEstimate ? "~" : ""}
+                      {tab.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="main-meta">
+                <span className="results-count">{resultsCountText()}</span>
+                <div className="results-controls">
+                  <Select
+                    aria-label="Order by"
+                    value={view.sort}
+                    onChange={(event) => setSort(event.target.value as SortField)}
+                  >
+                    {SORT_OPTIONS.filter((option) => option.value !== "relevance" || view.q).map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
+                  <button
+                    type="button"
+                    className="inline-btn"
+                    onClick={toggleDirection}
+                    aria-label="Toggle sort direction"
+                  >
+                    {view.desc ? "Descending" : "Ascending"}
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-btn"
+                    data-page-prev=""
+                    disabled={loading || !result || view.page <= 1}
+                    onClick={() => setPage(view.page - 1)}
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-btn"
+                    data-page-next=""
+                    disabled={loading || !result || !result.hasNextPage}
+                    onClick={() => setPage(view.page + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -425,26 +449,6 @@ function BitmagnetSearch({
               <ErrorMessage>{actionError}</ErrorMessage>
             </div>
           ) : null}
-
-          <div className="results-bar">
-            <span className="results-count">{resultsCountText()}</span>
-            <div className="results-controls">
-              <Select
-                aria-label="Order by"
-                value={view.sort}
-                onChange={(event) => setSort(event.target.value as SortField)}
-              >
-                {SORT_OPTIONS.filter((option) => option.value !== "relevance" || view.q).map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-              <button type="button" className="inline-btn" onClick={toggleDirection} aria-label="Toggle sort direction">
-                {view.desc ? "Descending" : "Ascending"}
-              </button>
-            </div>
-          </div>
 
           {renderResults()}
         </section>
