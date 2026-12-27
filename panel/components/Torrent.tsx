@@ -100,7 +100,7 @@ export function Torrent({ client, infoHash }: { client: Client; infoHash: string
       </div>
 
       {item.torrent.sources.length || item.torrent.tagNames.length ? (
-        <div className="result-meta detail-meta">
+        <div className="result-meta detail-tags">
           {item.torrent.sources.map((source) => (
             <span className="chip" key={source.key}>
               {source.name || source.key}
