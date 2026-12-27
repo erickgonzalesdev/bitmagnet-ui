@@ -393,9 +393,9 @@ function BitmagnetSearch({
                 onClick={() => toggleFacet(facet.key)}
               >
                 <span>{facet.label}</span>
-                <span className="facet-arrow">
-                  {facet.open ? "−" : "+"}
-                  {facet.selectedCount ? ` (${facet.selectedCount})` : ""}
+                <span className="facet-meta">
+                  {facet.selectedCount ? <span className="facet-count">{facet.selectedCount}</span> : null}
+                  <span className={facet.open ? "facet-arrow open" : "facet-arrow"} aria-hidden="true" />
                 </span>
               </button>
               {facet.open ? (
@@ -409,7 +409,10 @@ function BitmagnetSearch({
                         onClick={() => toggleFilter(facet.key, agg.value)}
                       >
                         <span className="name">
-                          {isSelected(facet.key, agg.value) ? "■" : "□"}
+                          <span
+                            className={isSelected(facet.key, agg.value) ? "facet-box checked" : "facet-box"}
+                            aria-hidden="true"
+                          />
                           {facetValueLabel(facet.key, agg)}
                         </span>
                         <span className="count">
@@ -420,7 +423,7 @@ function BitmagnetSearch({
                     </li>
                   ))}
                   {facet.aggs.length === 0 ? (
-                    <li className="facet-empty">{loading ? "loading…" : "no values"}</li>
+                    <li className="facet-empty">{loading ? "Loading…" : "No values"}</li>
                   ) : null}
                 </ul>
               ) : null}

@@ -16,20 +16,20 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
-  min-height: 2rem;
-  padding: 0 0.65rem;
+  min-height: 1.75rem;
+  padding: 0 0.5rem;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--card);
+  background: transparent;
   color: var(--foreground);
   font: inherit;
-  font-size: var(--text-sm);
+  font-size: 0.75rem;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
 }
-.ui-control:hover:not(:disabled) { background: var(--hover-bg); }
-.ui-control:active:not(:disabled) { background: var(--selection-bg); }
+.ui-control:hover:not(:disabled) { background: var(--selection-bg); }
+.ui-control:active:not(:disabled) { background: var(--muted); }
 .ui-control:disabled,
 .ui-control[aria-disabled="true"] { color: var(--disabled-fg); cursor: not-allowed; }
 .ui-control-primary { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
@@ -46,13 +46,14 @@
   gap: var(--space-3);
   width: 100%;
   min-height: var(--row-height);
-  padding: var(--space-1) 0;
+  padding: 0.15rem 0.25rem;
   border: 0;
   border-bottom: 1px solid var(--border);
   border-radius: var(--radius);
   background: transparent;
   color: inherit;
   font: inherit;
+  font-size: 0.75rem;
   text-align: left;
 }
 .ui-row:hover { background: var(--hover-bg); }
@@ -69,50 +70,50 @@
 
 .ui-field {
   width: 100%;
-  min-height: 2.25rem;
-  padding: 0.4rem 0.65rem;
+  min-height: 1.85rem;
+  padding: 0.2rem 0.45rem;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--card);
   color: var(--foreground);
   font: inherit;
-  font-size: var(--text-sm);
+  font-size: 0.8125rem;
 }
 .ui-field:hover { border-color: var(--input); }
-.ui-field:focus { border-color: var(--focus-ring); outline: none; }
-.ui-field::placeholder { color: var(--muted-foreground); }
-.ui-field-label { display: grid; gap: 0.3rem; font-size: var(--text-sm); font-weight: 500; }
-.ui-message.ui-error { color: var(--state-error); }
+.ui-field:focus { border-color: var(--focus-ring); outline: 1px solid var(--focus-ring); outline-offset: -1px; }
+.ui-field::placeholder { color: var(--muted-foreground); opacity: 0.8; }
+.ui-field-label { display: grid; gap: 0.15rem; font-size: 0.75rem; font-weight: 500; }
 
 .ui-message {
   display: block;
-  min-height: calc(var(--text-sm) * var(--line-height));
+  min-height: auto;
   margin: 0;
   color: var(--muted-foreground);
-  font-size: var(--text-sm);
-  line-height: var(--line-height);
+  font-size: 0.75rem;
+  line-height: 1.4;
 }
+.ui-message.ui-error { color: var(--state-error); }
 
 .ui-empty {
   display: flex;
   align-items: center;
-  min-height: 3rem;
-  padding: var(--space-2) 0;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.1rem;
   color: var(--muted-foreground);
-  font-size: var(--text-sm);
+  font-size: 0.75rem;
 }
 
 .ui-busy {
   display: flex;
   align-items: center;
-  min-height: var(--row-height);
+  min-height: 2.25rem;
   color: var(--state-busy);
-  font-size: var(--text-sm);
+  font-size: 0.75rem;
 }
 .ui-busy::before {
   content: "";
-  width: 0.45rem;
-  height: 0.45rem;
+  width: 0.4rem;
+  height: 0.4rem;
   margin-right: var(--space-2);
   background: currentColor;
   animation: ui-pulse 1s steps(2, end) infinite;
@@ -134,7 +135,8 @@ select:focus-visible {
   .ui-control,
   .ui-row,
   .ui-message,
-  .ui-busy {
+  .ui-busy,
+  .inline-btn {
     transition:
       background-color var(--duration-fast) var(--ease),
       border-color var(--duration-fast) var(--ease),

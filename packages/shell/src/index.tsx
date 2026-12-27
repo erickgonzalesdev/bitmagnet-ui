@@ -364,7 +364,6 @@ export function Shell({
               onNavigate("/");
             }}
           >
-            <span className="brand-mark" aria-hidden="true" />
             {brand}
           </a>
           <nav className="nav" aria-label="Primary">
