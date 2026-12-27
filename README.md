@@ -123,7 +123,7 @@ All upstream URLs and credentials are configured server-side through environment
 
 ## Layout
 
-```
+```text
 packages/api       typed GraphQL client, search URL state, formatting
 packages/config    shared TypeScript, Tailwind, Vitest config
 packages/shell     keyboard shell, commands, URL helpers
@@ -133,6 +133,16 @@ panel/crates/core  bitmagnet GraphQL client, provider clients (Prowlarr, qBittor
 panel/crates/server Axum proxy, provider routes, media/library/book endpoints, settings store and routes, config, tests
 scripts            workspace checks
 ```
+
+## Moving into Suite
+
+This project is prepared to move into [erickgonzalesdev/suite](https://github.com/erickgonzalesdev/suite) as the `bitmagnet/` product, reusing `@suite/config`, `@suite/ui`, and `@suite/shell` after their UI improvements are inherited by Suite.
+
+Use [`SUITE_MIGRATION_PROMPT.md`](SUITE_MIGRATION_PROMPT.md) as the migration prompt in the Suite repository. It covers:
+
+- porting the shared UI, shell, theme, and configuration improvements into Suite's shared packages and products;
+- moving this project's panel, Rust crates, and app-specific API package into Suite;
+- preserving all bitmagnet providers, settings, security boundaries, tests, and deployment paths during the move.
 
 ## License
 
