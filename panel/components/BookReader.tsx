@@ -241,7 +241,7 @@ export function BookReader({ client, bookId }: { client: Client; bookId: string 
       <div className="notice" role="alert">
         <ErrorMessage>{error}</ErrorMessage>
         <a className="inline-btn" href="/?source=books" data-nav="">
-          back to books
+          Back to books
         </a>
       </div>
     );
@@ -251,7 +251,7 @@ export function BookReader({ client, bookId }: { client: Client; bookId: string 
       <>
         <Empty>Book not found in your library.</Empty>
         <a className="inline-btn" href="/?source=books" data-nav="">
-          back to books
+          Back to books
         </a>
       </>
     );
@@ -290,10 +290,10 @@ export function BookReader({ client, bookId }: { client: Client; bookId: string 
               disabled={safePage <= 0}
               onClick={() => setPage(Math.max(0, safePage - 1))}
             >
-              ← prev
+              Previous
             </button>
             <span className="muted">
-              page {safePage + 1} / {current.pages.length}
+              Page {safePage + 1} / {current.pages.length}
             </span>
             <button
               type="button"
@@ -301,7 +301,7 @@ export function BookReader({ client, bookId }: { client: Client; bookId: string 
               disabled={safePage >= current.pages.length - 1}
               onClick={() => setPage(Math.min(current.pages.length - 1, safePage + 1))}
             >
-              next →
+              Next
             </button>
           </div>
           <img className="comic-page" src={current.pages[safePage]} alt={`Page ${safePage + 1}`} />
@@ -329,10 +329,10 @@ export function BookReader({ client, bookId }: { client: Client; bookId: string 
         </div>
         <div className="row-actions">
           <a className="inline-btn" href="/?source=books" data-nav="">
-            back
+            Back
           </a>
           <a className="inline-btn" href={downloadUrl} data-nav="">
-            download
+            Download
           </a>
         </div>
       </div>

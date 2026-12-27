@@ -17,9 +17,9 @@ import { Busy, Button, Empty, ErrorMessage, Input } from "@bitmagnet/ui";
 type ActionState = "adding" | "queued" | "error";
 
 function actionLabel(state: ActionState | undefined): string {
-  if (state === "adding") return "adding…";
-  if (state === "queued") return "queued";
-  return "add to qbit";
+  if (state === "adding") return "Adding…";
+  if (state === "queued") return "Queued";
+  return "Add to qBit";
 }
 
 export function ProwlarrSearch({
@@ -95,15 +95,23 @@ export function ProwlarrSearch({
 
   if (!configured) {
     return (
-      <div className="notice">
-        <p>Prowlarr is not configured.</p>
-        <p className="muted">Configure Prowlarr URL and API key in Settings.</p>
-      </div>
+      <>
+        <div className="page-head">
+          <div>
+            <h1>Prowlarr</h1>
+            <p className="page-sub">Search releases across your indexers.</p>
+          </div>
+        </div>
+        <div className="notice">
+          <p>Prowlarr is not configured.</p>
+          <p className="muted">Configure the Prowlarr URL and API key in Settings.</p>
+        </div>
+      </>
     );
   }
 
   let countLabel: string | null = null;
-  if (loading) countLabel = "searching indexers…";
+  if (loading) countLabel = "Searching indexers…";
   else if (result) countLabel = `${result.length} release${result.length === 1 ? "" : "s"}`;
   else if (view.q.length === 0) countLabel = "Enter a query to search Prowlarr indexers.";
 
@@ -113,7 +121,7 @@ export function ProwlarrSearch({
       <div className="notice" role="alert">
         <ErrorMessage>{error}</ErrorMessage>
         <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)}>
-          retry
+          Retry
         </button>
       </div>
     );
@@ -155,7 +163,7 @@ export function ProwlarrSearch({
                   ) : null}
                   {url ? (
                     <a className="inline-btn" href={url} target="_blank" rel="noreferrer">
-                      open
+                      Open
                     </a>
                   ) : null}
                 </div>
@@ -185,6 +193,13 @@ export function ProwlarrSearch({
 
   return (
     <>
+      <div className="page-head">
+        <div>
+          <h1>Prowlarr</h1>
+          <p className="page-sub">Search releases across your indexers.</p>
+        </div>
+      </div>
+
       <div className="search-head">
         <form className="searchbar" onSubmit={submit}>
           <Input
@@ -195,12 +210,12 @@ export function ProwlarrSearch({
             placeholder="Search Prowlarr indexers"
             aria-label="Search Prowlarr"
           />
-          <Button type="submit" variant="default">
-            search
+          <Button type="submit" variant="primary">
+            Search
           </Button>
           {view.q ? (
             <Button variant="quiet" onClick={() => navigate(prowlarrSearchUrl({ q: "", media: view.media }))}>
-              clear
+              Clear
             </Button>
           ) : null}
         </form>

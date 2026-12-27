@@ -211,22 +211,42 @@ export function SettingsView({ client, onUpdated }: { client: Client; onUpdated?
 
   if (error && !view) {
     return (
-      <div className="notice" role="alert">
-        <ErrorMessage>{error}</ErrorMessage>
-        <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)}>
-          retry
-        </button>
-      </div>
+      <>
+        <div className="page-head">
+          <div>
+            <h1>Settings</h1>
+            <p className="page-sub">Configure connections and providers.</p>
+          </div>
+        </div>
+        <div className="notice" role="alert">
+          <ErrorMessage>{error}</ErrorMessage>
+          <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)}>
+            Retry
+          </button>
+        </div>
+      </>
     );
   }
-  if (!view || !form || loading) return <Busy />;
+  if (!view || !form || loading) {
+    return (
+      <>
+        <div className="page-head">
+          <div>
+            <h1>Settings</h1>
+            <p className="page-sub">Configure connections and providers.</p>
+          </div>
+        </div>
+        <Busy />
+      </>
+    );
+  }
 
   const secretField = (
     label: string,
     id: string,
     key: SecretName,
     isSet: boolean,
-    placeholder = "leave blank to keep current",
+    placeholder = "Leave blank to keep current",
   ) => (
     <div className="settings-secret">
       <Field htmlFor={id}>{label}</Field>
@@ -245,7 +265,7 @@ export function SettingsView({ client, onUpdated }: { client: Client; onUpdated?
           checked={clears[key]}
           onChange={(event) => toggleClear(key, event.target.checked)}
         />
-        <span>{isSet ? "set" : "not set"} · clear</span>
+        <span>{isSet ? "Set" : "Not set"} · clear</span>
       </label>
     </div>
   );
@@ -253,8 +273,11 @@ export function SettingsView({ client, onUpdated }: { client: Client; onUpdated?
   return (
     <form className="settings-form" onSubmit={save}>
       <div className="page-head">
-        <h1>Settings</h1>
-        <span className="chip">{view.storedOverrides ? "saved overrides active" : "environment defaults"}</span>
+        <div>
+          <h1>Settings</h1>
+          <p className="page-sub">Configure connections and providers.</p>
+        </div>
+        <span className="chip">{view.storedOverrides ? "Saved overrides active" : "Environment defaults"}</span>
       </div>
 
       {actionError ? (
@@ -442,15 +465,15 @@ export function SettingsView({ client, onUpdated }: { client: Client; onUpdated?
 
       <div className="settings-actions">
         <Button type="submit" variant="primary" disabled={saving || resetting}>
-          {saving ? "saving…" : "save settings"}
+          {saving ? "Saving…" : "Save settings"}
         </Button>
         {confirmReset ? (
           <>
             <Button variant="destructive" disabled={resetting || saving} onClick={() => void reset()}>
-              {resetting ? "resetting…" : "confirm reset"}
+              {resetting ? "Resetting…" : "Confirm reset"}
             </Button>
             <Button variant="quiet" disabled={resetting} onClick={() => setConfirmReset(false)}>
-              cancel
+              Cancel
             </Button>
           </>
         ) : (
@@ -459,7 +482,7 @@ export function SettingsView({ client, onUpdated }: { client: Client; onUpdated?
             disabled={saving || resetting}
             onClick={() => setConfirmReset(true)}
           >
-            reset to environment defaults
+            Reset to environment defaults
           </Button>
         )}
       </div>

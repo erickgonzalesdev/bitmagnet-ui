@@ -36,34 +36,51 @@ export function StatusView({ client }: { client: Client }) {
     };
   }, [client, refresh]);
 
+  const head = (
+    <div className="page-head">
+      <div>
+        <h1>Status</h1>
+        <p className="page-sub">Health, workers, and queue.</p>
+      </div>
+      <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)} disabled={loading}>
+        {loading ? "Refreshing…" : "Refresh"}
+      </button>
+    </div>
+  );
+
   if (error) {
     return (
-      <div className="notice" role="alert">
-        <ErrorMessage>{error}</ErrorMessage>
-        <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)}>
-          retry
-        </button>
-      </div>
+      <>
+        {head}
+        <div className="notice" role="alert">
+          <ErrorMessage>{error}</ErrorMessage>
+          <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)}>
+            Retry
+          </button>
+        </div>
+      </>
     );
   }
-  if (!config || !statusData || !queue) return <Busy />;
+  if (!config || !statusData || !queue) {
+    return (
+      <>
+        {head}
+        <Busy />
+      </>
+    );
+  }
 
   const workers = statusData.workers.listAll.workers;
   const started = workers.filter((worker) => worker.started).length;
 
   return (
     <>
-      <div className="page-head">
-        <h1>Status</h1>
-        <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)} disabled={loading}>
-          {loading ? "refreshing…" : "refresh"}
-        </button>
-      </div>
+      {head}
       <div className="dash-grid">
         <section className="dash-block">
           <h2 className="dash-head">Instance</h2>
           <div className="dash-row">
-            <span>ui version</span>
+            <span>UI version</span>
             <span>v{config.version}</span>
           </div>
           <div className="dash-row">
@@ -71,7 +88,7 @@ export function StatusView({ client }: { client: Client }) {
             <span>{statusData.version}</span>
           </div>
           <div className="dash-row">
-            <span>upstream</span>
+            <span>Upstream</span>
             <span>{config.upstream}</span>
           </div>
         </section>
@@ -118,12 +135,12 @@ export function StatusView({ client }: { client: Client }) {
             Workers · {started}/{workers.length}
           </h2>
           {workers.length === 0 ? (
-            <p className="muted">no workers reported</p>
+            <p className="muted">No workers reported</p>
           ) : (
             workers.map((worker) => (
               <div className="dash-row" key={worker.key}>
                 <span>{worker.key}</span>
-                <span>{worker.started ? "started" : "stopped"}</span>
+                <span>{worker.started ? "Started" : "Stopped"}</span>
               </div>
             ))
           )}
@@ -148,7 +165,7 @@ export function StatusView({ client }: { client: Client }) {
         <section className="dash-block span-all">
           <h2 className="dash-head">Recent jobs</h2>
           {queue.items.length === 0 ? (
-            <p className="muted">no queue jobs</p>
+            <p className="muted">No queue jobs</p>
           ) : (
             <ul className="job-list">
               {queue.items.map((job) => (

@@ -29,10 +29,16 @@ export function Torrent({ client, infoHash }: { client: Client; infoHash: string
     void Promise.all([client.fetchTorrent(infoHash), client.fetchTorrentFiles(infoHash)]).then(
       ([torrentRes, filesRes]) => {
         if (!active) return;
-        if (!torrentRes.ok) setError(torrentRes.error.message);
-        else setItem(torrentRes.data);
-        if (!filesRes.ok) setFilesError(filesRes.error.message);
-        else setFiles(filesRes.data.items);
+        if (torrentRes.ok) {
+          setItem(torrentRes.data);
+        } else {
+          setError(torrentRes.error.message);
+        }
+        if (filesRes.ok) {
+          setFiles(filesRes.data.items);
+        } else {
+          setFilesError(filesRes.error.message);
+        }
         setLoading(false);
       },
     );
@@ -47,7 +53,7 @@ export function Torrent({ client, infoHash }: { client: Client; infoHash: string
       <div className="notice" role="alert">
         <ErrorMessage>{error}</ErrorMessage>
         <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)}>
-          retry
+          Retry
         </button>
       </div>
     );
@@ -61,7 +67,7 @@ export function Torrent({ client, infoHash }: { client: Client; infoHash: string
       <div className="detail-head">
         <h1 className="detail-title">{item.title}</h1>
         <a className="inline-btn" href="/" data-nav="">
-          back
+          Back
         </a>
       </div>
 
@@ -79,7 +85,7 @@ export function Torrent({ client, infoHash }: { client: Client; infoHash: string
         <span>
           ↑{item.seeders ?? item.torrent.seeders ?? 0} ↓{item.leechers ?? item.torrent.leechers ?? 0}
         </span>
-        {item.torrent.filesCount != null ? <span>{item.torrent.filesCount} files</span> : null}
+        {typeof item.torrent.filesCount === "number" ? <span>{item.torrent.filesCount} files</span> : null}
         {item.torrent.fileType ? <span className="chip">{item.torrent.fileType}</span> : null}
         <span>{formatDate(item.publishedAt)}</span>
       </div>
@@ -88,7 +94,7 @@ export function Torrent({ client, infoHash }: { client: Client; infoHash: string
 
       <div className="magnet-details">
         <a className="inline-btn" href={item.torrent.magnetUri}>
-          open magnet
+          Open magnet
         </a>
         <code className="magnet">{item.torrent.magnetUri}</code>
       </div>
@@ -112,15 +118,15 @@ export function Torrent({ client, infoHash }: { client: Client; infoHash: string
         <section className="detail-block">
           <h2 className="dash-head">Metadata</h2>
           {content.title && content.title !== item.title ? <p className="overview">{content.title}</p> : null}
-          {content.voteAverage != null ? (
+          {typeof content.voteAverage === "number" ? (
             <div className="dash-row">
-              <span>rating</span>
+              <span>Rating</span>
               <span>{content.voteAverage.toFixed(1)}</span>
             </div>
           ) : null}
           {content.metadataSource ? (
             <div className="dash-row">
-              <span>source</span>
+              <span>Source</span>
               <span>{content.metadataSource.name || content.metadataSource.key}</span>
             </div>
           ) : null}
@@ -139,11 +145,9 @@ export function Torrent({ client, infoHash }: { client: Client; infoHash: string
 
       <section className="detail-block">
         <h2 className="dash-head">Files {files.length ? `(${files.length})` : ""}</h2>
-        {filesError ? (
-          <ErrorMessage>files: {filesError}</ErrorMessage>
-        ) : files.length === 0 ? (
-          <Empty>No files listed.</Empty>
-        ) : (
+        {filesError ? <ErrorMessage>files: {filesError}</ErrorMessage> : null}
+        {filesError === null && files.length === 0 ? <Empty>No files listed.</Empty> : null}
+        {filesError === null && files.length > 0 ? (
           <ul className="file-list">
             {files.map((file) => (
               <li className="file-row" key={`${file.index}-${file.path}`}>
@@ -154,7 +158,7 @@ export function Torrent({ client, infoHash }: { client: Client; infoHash: string
               </li>
             ))}
           </ul>
-        )}
+        ) : null}
       </section>
     </>
   );

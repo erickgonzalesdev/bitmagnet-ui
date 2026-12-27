@@ -16,20 +16,28 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
-  min-height: var(--control-height);
-  padding: 0 var(--space-2);
-  border: 1px solid var(--input);
+  min-height: 2rem;
+  padding: 0 0.65rem;
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--background);
+  background: var(--card);
   color: var(--foreground);
   font: inherit;
   font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 .ui-control:hover:not(:disabled) { background: var(--hover-bg); }
 .ui-control:active:not(:disabled) { background: var(--selection-bg); }
 .ui-control:disabled,
 .ui-control[aria-disabled="true"] { color: var(--disabled-fg); cursor: not-allowed; }
+.ui-control-primary { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
+.ui-control-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 86%, var(--background)); }
+.ui-control-quiet { border-color: transparent; background: transparent; color: var(--muted-foreground); }
+.ui-control-quiet:hover:not(:disabled) { background: var(--hover-bg); color: var(--foreground); }
+.ui-control-destructive { border-color: color-mix(in srgb, var(--state-error) 45%, var(--border)); color: var(--state-error); }
+.ui-control-destructive:hover:not(:disabled) { background: color-mix(in srgb, var(--state-error) 10%, transparent); }
 
 .ui-row {
   display: flex;
@@ -61,15 +69,20 @@
 
 .ui-field {
   width: 100%;
-  min-height: var(--control-height);
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--input);
+  min-height: 2.25rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--background);
+  background: var(--card);
   color: var(--foreground);
   font: inherit;
+  font-size: var(--text-sm);
 }
+.ui-field:hover { border-color: var(--input); }
+.ui-field:focus { border-color: var(--focus-ring); outline: none; }
 .ui-field::placeholder { color: var(--muted-foreground); }
+.ui-field-label { display: grid; gap: 0.3rem; font-size: var(--text-sm); font-weight: 500; }
+.ui-message.ui-error { color: var(--state-error); }
 
 .ui-message {
   display: block;
@@ -83,8 +96,8 @@
 .ui-empty {
   display: flex;
   align-items: center;
-  min-height: var(--row-height);
-  padding: var(--space-1) 0;
+  min-height: 3rem;
+  padding: var(--space-2) 0;
   color: var(--muted-foreground);
   font-size: var(--text-sm);
 }

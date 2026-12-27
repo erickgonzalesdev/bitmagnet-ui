@@ -166,10 +166,18 @@ export function SoulseekView({
 
   if (!configured) {
     return (
-      <div className="notice">
-        <p>Soulseek is not configured.</p>
-        <p className="muted">Configure slskd URL and API key in Settings.</p>
-      </div>
+      <>
+        <div className="page-head">
+          <div>
+            <h1>Soulseek</h1>
+            <p className="page-sub">Search and download from Soulseek.</p>
+          </div>
+        </div>
+        <div className="notice">
+          <p>Soulseek is not configured.</p>
+          <p className="muted">Configure the slskd URL and API key in Settings.</p>
+        </div>
+      </>
     );
   }
 
@@ -193,14 +201,17 @@ export function SoulseekView({
   return (
     <>
       <div className="page-head">
-        <h1>Soulseek</h1>
+        <div>
+          <h1>Soulseek</h1>
+          <p className="page-sub">Search and download from Soulseek.</p>
+        </div>
         <button
           type="button"
           className="inline-btn"
           onClick={() => setStatusRefresh((value) => value + 1)}
           disabled={statusLoading}
         >
-          {statusLoading ? "refreshing…" : "refresh"}
+          {statusLoading ? "Refreshing…" : "Refresh"}
         </button>
       </div>
 
@@ -208,7 +219,7 @@ export function SoulseekView({
         <div className="notice" role="alert">
           <ErrorMessage>{statusError}</ErrorMessage>
           <button type="button" className="inline-btn" onClick={() => setStatusRefresh((value) => value + 1)}>
-            retry
+            Retry
           </button>
         </div>
       ) : null}
@@ -221,7 +232,7 @@ export function SoulseekView({
 
       <div className="stats-row">
         <span className="chip strong">
-          {server?.isConnected ? "connected" : server?.isLoggedIn ? "logged in" : "disconnected"}
+          {server?.isConnected ? "Connected" : server?.isLoggedIn ? "Logged in" : "Disconnected"}
         </span>
         {server?.username ? <span>{server.username}</span> : null}
         {server?.state != null ? <span className="chip">{slskdStateLabel(server.state)}</span> : null}
@@ -238,12 +249,12 @@ export function SoulseekView({
             placeholder="Search Soulseek"
             aria-label="Search Soulseek"
           />
-          <Button type="submit" variant="default">
-            search
+          <Button type="submit" variant="primary">
+            Search
           </Button>
           {q ? (
             <Button variant="quiet" onClick={() => navigate("/soulseek")}>
-              clear
+              Clear
             </Button>
           ) : null}
         </form>
@@ -253,19 +264,19 @@ export function SoulseekView({
         <div className="notice" role="alert">
           <ErrorMessage>{searchError}</ErrorMessage>
           <button type="button" className="inline-btn" onClick={() => setSearchRun((value) => value + 1)}>
-            retry
+            Retry
           </button>
         </div>
       ) : null}
 
       <section className="detail-block">
         <h2 className="dash-head">
-          Results {searchResult ? `· ${responseFiles.length} files` : ""} {searching ? "· searching…" : ""}
+          Results {searchResult ? `· ${responseFiles.length} files` : ""} {searching ? "· Searching…" : ""}
         </h2>
         {!q ? (
           <Empty>Search Soulseek users for audio files.</Empty>
         ) : searching && responseFiles.length === 0 ? (
-          <Busy>searching Soulseek…</Busy>
+          <Busy>Searching Soulseek…</Busy>
         ) : responseFiles.length === 0 ? (
           <Empty>{searchResult?.isComplete ? `No results for “${q}”.` : "Waiting for responses…"}</Empty>
         ) : (
@@ -282,10 +293,10 @@ export function SoulseekView({
                       type="button"
                       className="inline-btn"
                       disabled={queued || file.isLocked}
-                      title={file.isLocked ? "locked file requires membership" : undefined}
+                      title={file.isLocked ? "Locked file requires membership" : undefined}
                       onClick={() => download(username, file.filename, file.size, Boolean(file.isLocked))}
                     >
-                      {file.isLocked ? "locked" : queued ? "queued" : "download"}
+                      {file.isLocked ? "Locked" : queued ? "Queued" : "Download"}
                     </button>
                   </div>
                   <div className="result-meta">
@@ -293,8 +304,8 @@ export function SoulseekView({
                     {file.bitRate != null ? <span>{formatBitrate(file.bitRate)}</span> : null}
                     {file.length != null ? <span>{formatDuration(file.length)}</span> : null}
                     {file.extension ? <span className="chip">{file.extension}</span> : null}
-                    {response.hasFreeUploadSlot ? <span className="chip">free slot</span> : null}
-                    {response.queueLength != null ? <span className="muted">queue {response.queueLength}</span> : null}
+                    {response.hasFreeUploadSlot ? <span className="chip">Free slot</span> : null}
+                    {response.queueLength != null ? <span className="muted">Queue {response.queueLength}</span> : null}
                     {response.uploadSpeed != null ? (
                       <span className="muted">{formatSpeed(response.uploadSpeed)}</span>
                     ) : null}
@@ -307,10 +318,10 @@ export function SoulseekView({
       </section>
 
       <section className="detail-block">
-        <div className="page-head">
+        <div className="section-head">
           <h2 className="dash-head">Downloads {transfers.length ? `· ${transfers.length}` : ""}</h2>
           <button type="button" className="inline-btn" onClick={clearCompleted}>
-            clear completed
+            Clear completed
           </button>
         </div>
         {transfers.length === 0 ? (
@@ -332,7 +343,7 @@ export function SoulseekView({
                         disabled={busyTransfer === transfer.id}
                         onClick={() => cancelTransfer(transfer)}
                       >
-                        cancel
+                        Cancel
                       </button>
                     ) : null}
                   </div>

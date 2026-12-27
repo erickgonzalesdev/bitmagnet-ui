@@ -15,6 +15,14 @@ import { Busy, Button, Empty, ErrorMessage, Input } from "@bitmagnet/ui";
 
 type Filter = "all" | "downloading" | "seeding" | "paused" | "error";
 
+const FILTER_LABELS: Record<Filter, string> = {
+  all: "All",
+  downloading: "Downloading",
+  seeding: "Seeding",
+  paused: "Paused",
+  error: "Error",
+};
+
 function isPaused(torrent: QbitTorrent): boolean {
   return /paused|stopped/i.test(torrent.state);
 }
@@ -92,10 +100,18 @@ export function TorrentsView({ client, configured }: { client: Client; configure
 
   if (!configured) {
     return (
-      <div className="notice">
-        <p>qBittorrent is not configured.</p>
-        <p className="muted">Configure qBittorrent URL and credentials in Settings.</p>
-      </div>
+      <>
+        <div className="page-head">
+          <div>
+            <h1>Torrents</h1>
+            <p className="page-sub">Manage transfers in qBittorrent.</p>
+          </div>
+        </div>
+        <div className="notice">
+          <p>qBittorrent is not configured.</p>
+          <p className="muted">Configure the qBittorrent URL and credentials in Settings.</p>
+        </div>
+      </>
     );
   }
 
@@ -112,9 +128,12 @@ export function TorrentsView({ client, configured }: { client: Client; configure
   return (
     <>
       <div className="page-head">
-        <h1>Torrents</h1>
+        <div>
+          <h1>Torrents</h1>
+          <p className="page-sub">Manage transfers in qBittorrent.</p>
+        </div>
         <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)} disabled={loading}>
-          {loading ? "refreshing…" : "refresh"}
+          {loading ? "Refreshing…" : "Refresh"}
         </button>
       </div>
 
@@ -128,7 +147,7 @@ export function TorrentsView({ client, configured }: { client: Client; configure
         <div className="notice" role="alert">
           <ErrorMessage>{error}</ErrorMessage>
           <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)}>
-            retry
+            Retry
           </button>
         </div>
       ) : !data && loading ? (
@@ -157,8 +176,8 @@ export function TorrentsView({ client, configured }: { client: Client; configure
               placeholder="magnet link or .torrent URL"
               aria-label="Add torrent URL"
             />
-            <Button type="submit" variant="default" disabled={adding || !draft.trim()}>
-              {adding ? "adding…" : "add torrent"}
+            <Button type="submit" variant="primary" disabled={adding || !draft.trim()}>
+              {adding ? "Adding…" : "Add torrent"}
             </Button>
           </form>
 
@@ -171,7 +190,7 @@ export function TorrentsView({ client, configured }: { client: Client; configure
                 aria-pressed={filter === value}
                 onClick={() => setFilter(value)}
               >
-                {value}
+                {FILTER_LABELS[value]}
                 <span className="count">{counts[value]}</span>
               </button>
             ))}
@@ -214,7 +233,7 @@ export function TorrentsView({ client, configured }: { client: Client; configure
                             disabled={busy}
                             onClick={() => act(torrent, "delete", false)}
                           >
-                            remove torrent
+                            Remove torrent
                           </button>
                           <button
                             type="button"
@@ -222,7 +241,7 @@ export function TorrentsView({ client, configured }: { client: Client; configure
                             disabled={busy}
                             onClick={() => act(torrent, "delete", true)}
                           >
-                            remove + files
+                            Remove + files
                           </button>
                           <button
                             type="button"
@@ -230,7 +249,7 @@ export function TorrentsView({ client, configured }: { client: Client; configure
                             disabled={busy}
                             onClick={() => setPendingDelete(null)}
                           >
-                            cancel
+                            Cancel
                           </button>
                         </>
                       ) : (
@@ -241,7 +260,7 @@ export function TorrentsView({ client, configured }: { client: Client; configure
                             disabled={busy}
                             onClick={() => act(torrent, paused ? "resume" : "pause")}
                           >
-                            {paused ? "resume" : "pause"}
+                            {paused ? "Resume" : "Pause"}
                           </button>
                           <button
                             type="button"
@@ -249,7 +268,7 @@ export function TorrentsView({ client, configured }: { client: Client; configure
                             disabled={busy}
                             onClick={() => setPendingDelete(torrent.hash)}
                           >
-                            delete
+                            Delete
                           </button>
                         </>
                       )}

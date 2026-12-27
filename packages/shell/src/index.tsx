@@ -7,7 +7,6 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
-import { Bar, Message } from "@bitmagnet/ui";
 import {
   completionLine,
   commandToRun,
@@ -36,7 +35,7 @@ export * from "./path";
 export * from "./commands";
 export * from "./keys";
 
-export type ShellTag = { key: string; name: string; href: string };
+export type ShellTag = { key: string; name: string; href: string; active?: boolean };
 
 export type ShellProps = {
   brand: string;
@@ -77,8 +76,6 @@ export function Shell({
   const [hints, setHints] = useState<HintBox[]>([]);
   const [hintQuery, setHintQuery] = useState("");
   const [pending, setPending] = useState("");
-  const [clock, setClock] = useState("");
-  const [appMode, setAppMode] = useState("");
   const hintEls = useRef<{ el: HTMLElement; label: string }[]>([]);
   const history = useRef<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -295,25 +292,10 @@ export function Shell({
   }, [mode, setMode]);
 
   useEffect(() => {
-    const tick = () => {
-      setClock(
-        new Date().toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-      );
-    };
-    tick();
-    const timer = window.setInterval(tick, 15000);
-    const sync = () => setAppMode(document.body.dataset.appMode || "");
-    const observer = new MutationObserver(sync);
-    observer.observe(document.body, { attributes: true, attributeFilter: ["data-app-mode"] });
     window.addEventListener("keydown", onKey);
     window.addEventListener("focusin", onFocus);
     window.addEventListener("focusout", onBlur);
     return () => {
-      window.clearInterval(timer);
-      observer.disconnect();
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("focusin", onFocus);
       window.removeEventListener("focusout", onBlur);
@@ -369,44 +351,48 @@ export function Shell({
     }
   };
 
-  const displayedMode = appMode || mode;
-
   return (
     <div className="shell">
-      <Bar className="dwmbar" aria-label="Status">
-        <span className="mode">{displayedMode.toUpperCase()}</span>
-        <a
-          className="brand"
-          href="/"
-          data-nav=""
-          onClick={(event) => {
-            event.preventDefault();
-            onNavigate("/");
-          }}
-        >
-          {brand}
-        </a>
-        {tags.map((tag) => (
+      <header className="topbar">
+        <div className="topbar-inner">
           <a
-            key={tag.href}
-            className={path === tag.href || (tag.href !== "/" && path.startsWith(tag.href)) ? "tag here" : "tag"}
-            href={tag.href}
+            className="brand"
+            href="/"
             data-nav=""
             onClick={(event) => {
               event.preventDefault();
-              onNavigate(tag.href);
+              onNavigate("/");
             }}
           >
-            {tag.key} {tag.name}
+            <span className="brand-mark" aria-hidden="true" />
+            {brand}
           </a>
-        ))}
-        <span className="grow" />
-        <Message className="msg" title={message}>
-          {message}
-        </Message>
-        <span className="stat">{status}</span>
-        <span className="stat">{clock}</span>
-      </Bar>
+          <nav className="nav" aria-label="Primary">
+            {tags.map((tag) => {
+              const active =
+                tag.active ?? (path === tag.href || (tag.href !== "/" && path.startsWith(tag.href)));
+              return (
+                <a
+                  key={`${tag.key}-${tag.href}`}
+                  className={active ? "nav-link active" : "nav-link"}
+                  aria-current={active ? "page" : undefined}
+                  href={tag.href}
+                  data-nav=""
+                  onClick={(event) => {
+                    event.preventDefault();
+                    onNavigate(tag.href);
+                  }}
+                >
+                  {tag.name}
+                </a>
+              );
+            })}
+          </nav>
+          <span className="topbar-status" title={status}>
+            {status}
+          </span>
+        </div>
+      </header>
 
       <main id="content" className="work">
         {children}
@@ -456,8 +442,12 @@ export function Shell({
       )}
 
       <footer className="statusline ui-status">
-        <span>: command · / search · f hint · j/k move · h back · ? help</span>
-        <span className="mono">{path}</span>
+        <div className="statusline-inner">
+          <span className="status-hint" title={message}>
+            {message || ": commands · / search · ? help"}
+          </span>
+          <span className="mono status-path">{path}</span>
+        </div>
       </footer>
 
       {hints.length > 0 && (

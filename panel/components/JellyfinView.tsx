@@ -108,17 +108,25 @@ export function JellyfinView({
 
   if (!configured) {
     return (
-      <div className="notice">
-        <p>Jellyfin is not configured.</p>
-        <p className="muted">Configure Jellyfin URL and API key in Settings.</p>
-      </div>
+      <>
+        <div className="page-head">
+          <div>
+            <h1>Jellyfin</h1>
+            <p className="page-sub">Browse and play your Jellyfin library.</p>
+          </div>
+        </div>
+        <div className="notice">
+          <p>Jellyfin is not configured.</p>
+          <p className="muted">Configure the Jellyfin URL and API key in Settings.</p>
+        </div>
+      </>
     );
   }
 
   const selected = items ? (items.find((item) => item.id === selectedId) ?? null) : null;
 
   function summaryText(): string {
-    if (loading) return "searching Jellyfin…";
+    if (loading) return "Searching Jellyfin…";
     if (items) return `${items.length} item${items.length === 1 ? "" : "s"}`;
     if (view.q) return "";
     return "Search your Jellyfin library.";
@@ -130,7 +138,7 @@ export function JellyfinView({
         <div className="notice" role="alert">
           <ErrorMessage>{error}</ErrorMessage>
           <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)}>
-            retry
+            Retry
           </button>
         </div>
       );
@@ -229,6 +237,13 @@ export function JellyfinView({
 
   return (
     <>
+      <div className="page-head">
+        <div>
+          <h1>Jellyfin</h1>
+          <p className="page-sub">Browse and play your Jellyfin library.</p>
+        </div>
+      </div>
+
       <div className="search-head">
         <form className="searchbar" onSubmit={submit}>
           <Input
@@ -239,12 +254,12 @@ export function JellyfinView({
             placeholder="Search Jellyfin movies, shows, music"
             aria-label="Search Jellyfin"
           />
-          <Button type="submit" variant="default">
-            search
+          <Button type="submit" variant="primary">
+            Search
           </Button>
           {view.q ? (
             <Button variant="quiet" onClick={() => navigate(jellyfinSearchUrl(""))}>
-              clear
+              Clear
             </Button>
           ) : null}
         </form>
@@ -254,7 +269,7 @@ export function JellyfinView({
         <div className="notice" role="alert">
           <ErrorMessage>{statusError}</ErrorMessage>
           <button type="button" className="inline-btn" onClick={() => setStatusRefresh((value) => value + 1)}>
-            retry
+            Retry
           </button>
         </div>
       ) : null}

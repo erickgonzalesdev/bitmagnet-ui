@@ -4,9 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   CONTENT_TYPES,
   FACET_DEFS,
-  SEARCH_SOURCES,
   SORT_OPTIONS,
-  booksSearchUrl,
   contentTypeLabel,
   facetAggregations,
   facetRelevant,
@@ -14,12 +12,9 @@ import {
   formatBytes,
   formatDate,
   formatResolution,
-  jellyfinSearchUrl,
   languageLabel,
-  parseBookSearch,
   parseDiscover,
   parseSearch,
-  prowlarrSearchUrl,
   searchUrl,
   type Client,
   type ConfigProviders,
@@ -27,7 +22,6 @@ import {
   type FacetValue,
   type SearchResult,
   type SearchState,
-  type SearchSource,
   type SortField,
 } from "@bitmagnet/api";
 import { Busy, Button, Empty, ErrorMessage, Input, Select } from "@bitmagnet/ui";
@@ -220,16 +214,16 @@ function BitmagnetSearch({
     if (result) {
       return `${result.totalCountIsEstimate ? "~" : ""}${result.totalCount} ${
         result.totalCount === 1 ? "result" : "results"
-      } · page ${view.page}`;
+      } · Page ${view.page}`;
     }
-    if (loading) return "loading…";
+    if (loading) return "Loading…";
     return "";
   }
 
   function queueLabel(infoHash: string): string {
-    if (queued[infoHash] === "adding") return "adding…";
-    if (queued[infoHash] === "queued") return "queued";
-    return "add to qbit";
+    if (queued[infoHash] === "adding") return "Adding…";
+    if (queued[infoHash] === "queued") return "Queued";
+    return "Add to qBit";
   }
 
   function renderResults() {
@@ -238,7 +232,7 @@ function BitmagnetSearch({
         <div className="notice" role="alert">
           <ErrorMessage>{error}</ErrorMessage>
           <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)}>
-            retry
+            Retry
           </button>
         </div>
       );
@@ -258,7 +252,7 @@ function BitmagnetSearch({
                 </a>
                 <div className="result-actions">
                   <button type="button" className="inline-btn" onClick={() => copyMagnet(item.torrent.magnetUri)}>
-                    {copied === item.torrent.magnetUri ? "copied" : "copy magnet"}
+                    {copied === item.torrent.magnetUri ? "Copied" : "Copy magnet"}
                   </button>
                   {qbittorrent ? (
                     <button
@@ -310,16 +304,16 @@ function BitmagnetSearch({
             disabled={view.page <= 1 || loading}
             onClick={() => setPage(view.page - 1)}
           >
-            ← prev
+            Previous
           </button>
-          <span className="muted">page {view.page}</span>
+          <span className="muted">Page {view.page}</span>
           <button
             type="button"
             className="inline-btn"
             disabled={loading || !result.hasNextPage}
             onClick={() => setPage(view.page + 1)}
           >
-            next →
+            Next
           </button>
         </div>
       </>
@@ -328,6 +322,13 @@ function BitmagnetSearch({
 
   return (
     <>
+      <div className="page-head">
+        <div>
+          <h1>Search</h1>
+          <p className="page-sub">Search the bitmagnet torrent index.</p>
+        </div>
+      </div>
+
       <div className="search-head">
         <form className="searchbar" onSubmit={submitQuery}>
           <Input
@@ -338,12 +339,12 @@ function BitmagnetSearch({
             placeholder='Search torrents — "phrase", | or, ! not, prefix*, .after'
             aria-label="Search torrents"
           />
-          <Button type="submit" variant="default">
-            search
+          <Button type="submit" variant="primary">
+            Search
           </Button>
           {view.q ? (
             <Button variant="quiet" onClick={clearQuery}>
-              clear
+              Clear
             </Button>
           ) : null}
         </form>
@@ -443,7 +444,7 @@ function BitmagnetSearch({
                 ))}
               </Select>
               <button type="button" className="inline-btn" onClick={toggleDirection} aria-label="Toggle sort direction">
-                {view.desc ? "↓ desc" : "↑ asc"}
+                {view.desc ? "Descending" : "Ascending"}
               </button>
             </div>
           </div>
@@ -468,85 +469,36 @@ export function Search({
 }) {
   const view = parseDiscover(search);
 
-  function switchSource(source: SearchSource) {
-    if (source === "bitmagnet") {
-      const params = new URLSearchParams(search);
-      params.delete("source");
-      params.delete("media");
-      params.delete("format");
-      params.delete("language");
-      const query = params.toString();
-      navigate(query ? `/?${query}` : "/");
-      return;
-    }
-    if (source === "prowlarr") {
-      navigate(
-        prowlarrSearchUrl({
-          q: view.q,
-          media: view.source === "prowlarr" ? view.media : "all",
-        }),
-      );
-      return;
-    }
-    if (source === "books") {
-      const bookView = parseBookSearch(search);
-      navigate(booksSearchUrl({ q: view.q, format: bookView.format, language: bookView.language }));
-      return;
-    }
-    navigate(jellyfinSearchUrl(view.q));
-  }
-
-  function renderSource() {
-    if (view.source === "prowlarr") {
-      return (
-        <ProwlarrSearch
-          client={client}
-          search={search}
-          navigate={navigate}
-          configured={providers?.prowlarr.configured ?? false}
-          qbittorrent={providers?.qbittorrent.configured ?? false}
-        />
-      );
-    }
-    if (view.source === "books") {
-      return <BooksView client={client} search={search} navigate={navigate} providers={providers} />;
-    }
-    if (view.source === "jellyfin") {
-      return (
-        <JellyfinView
-          client={client}
-          search={search}
-          navigate={navigate}
-          configured={providers?.jellyfin.configured ?? false}
-        />
-      );
-    }
+  if (view.source === "prowlarr") {
     return (
-      <BitmagnetSearch
+      <ProwlarrSearch
         client={client}
         search={search}
         navigate={navigate}
+        configured={providers?.prowlarr.configured ?? false}
         qbittorrent={providers?.qbittorrent.configured ?? false}
       />
     );
   }
-
+  if (view.source === "books") {
+    return <BooksView client={client} search={search} navigate={navigate} providers={providers} />;
+  }
+  if (view.source === "jellyfin") {
+    return (
+      <JellyfinView
+        client={client}
+        search={search}
+        navigate={navigate}
+        configured={providers?.jellyfin.configured ?? false}
+      />
+    );
+  }
   return (
-    <>
-      <div className="tabs source-tabs" role="tablist" aria-label="Search source">
-        {SEARCH_SOURCES.map((source) => (
-          <button
-            key={source.value}
-            type="button"
-            className={view.source === source.value ? "tab here" : "tab"}
-            aria-pressed={view.source === source.value}
-            onClick={() => switchSource(source.value)}
-          >
-            {source.label}
-          </button>
-        ))}
-      </div>
-      {renderSource()}
-    </>
+    <BitmagnetSearch
+      client={client}
+      search={search}
+      navigate={navigate}
+      qbittorrent={providers?.qbittorrent.configured ?? false}
+    />
   );
 }

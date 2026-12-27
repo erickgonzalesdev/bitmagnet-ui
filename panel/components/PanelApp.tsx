@@ -33,24 +33,11 @@ const commands: Command[] = [
   { name: "help", desc: "show keys and search syntax" },
 ];
 
-const tags = [
-  { key: "s", name: "search", href: "/" },
-  { key: "b", name: "books", href: "/?source=books" },
-  { key: "j", name: "jellyfin", href: "/?source=jellyfin" },
-  { key: "d", name: "torrents", href: "/torrents" },
-  { key: "m", name: "soulseek", href: "/soulseek" },
-  { key: "i", name: "status", href: "/status" },
-  { key: "c", name: "settings", href: "/settings" },
-];
-
 type Location = { path: string; search: string };
 
 function navigateTo(url: string, replace = false) {
   const target = new URL(url, window.location.origin);
-  if (target.origin !== window.location.origin) {
-    window.location.href = url;
-    return null;
-  }
+  if (target.origin !== window.location.origin) return null;
   const next = target.pathname + target.search + target.hash;
   if (replace) window.history.replaceState(null, "", next);
   else window.history.pushState(null, "", next);
@@ -125,7 +112,23 @@ export function PanelApp() {
   const path = normalizePath(loc.path);
   const torrentHash = path.startsWith("/t/") ? decodeURIComponent(path.slice(3)) : null;
   const readerId = path.startsWith("/reader/") ? decodeURIComponent(path.slice("/reader/".length)) : null;
-  const statusText = config ? `${config.upstream} · v${config.version}` : "";
+  const statusText = config ? `v${config.version}` : "";
+  const source = path === "/" ? parseDiscover(loc.search).source : null;
+  const tags = [
+    { key: "s", name: "Search", href: "/", active: source === "bitmagnet" },
+    { key: "p", name: "Prowlarr", href: "/?source=prowlarr", active: source === "prowlarr" },
+    { key: "b", name: "Books", href: "/?source=books", active: source === "books" },
+    { key: "e", name: "Jellyfin", href: "/?source=jellyfin", active: source === "jellyfin" },
+    {
+      key: "d",
+      name: "Torrents",
+      href: "/torrents",
+      active: path === "/torrents" || torrentHash !== null,
+    },
+    { key: "m", name: "Soulseek", href: "/soulseek", active: path === "/soulseek" },
+    { key: "o", name: "Status", href: "/status", active: path === "/status" },
+    { key: "c", name: "Settings", href: "/settings", active: path === "/settings" },
+  ];
 
   const onRun = (line: string) => {
     const name = line.split(/\s+/, 1)[0];

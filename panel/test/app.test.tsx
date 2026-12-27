@@ -293,9 +293,12 @@ describe("panel app", () => {
     render(<PanelApp />);
     expect(await screen.findByText("The Matrix")).toBeTruthy();
     expect(screen.getByText("The.Matrix.1999.1080p.BluRay.x264-GROUP")).toBeTruthy();
-    expect(await screen.findByText("http://bitmagnet:3333 · vdev")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "add to qbit" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Prowlarr" })).toBeTruthy();
+    expect(await screen.findByText("vdev")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /add to qbit/i })).toBeNull();
+    expect(screen.getByRole("link", { name: "Search" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Prowlarr" })).toBeTruthy();
+    expect(screen.queryByText("NORMAL")).toBeNull();
+    expect(screen.queryByText(/^s\s+search$/i)).toBeNull();
   });
 
   it("renders status and torrent routes", async () => {
@@ -320,7 +323,7 @@ describe("panel app", () => {
     render(<PanelApp />);
     expect(await screen.findByText("Example Torrent")).toBeTruthy();
     expect(screen.getByText("50%")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "pause" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/torrents/action",
@@ -328,10 +331,10 @@ describe("panel app", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "delete" }));
-    expect(screen.getByRole("button", { name: "remove + files" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "cancel" }));
-    expect(screen.queryByRole("button", { name: "remove torrent" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getByRole("button", { name: "Remove + files" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("button", { name: "Remove torrent" })).toBeNull();
   });
 
   it("searches Prowlarr and sends releases to qBittorrent", async () => {
@@ -340,7 +343,7 @@ describe("panel app", () => {
     window.history.replaceState(null, "", "/?source=prowlarr&q=matrix");
     render(<PanelApp />);
     expect(await screen.findByText("Matrix.1999.1080p")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "add to qbit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to qBit" }));
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/torrents/add",
@@ -356,12 +359,12 @@ describe("panel app", () => {
     const view = render(<PanelApp />);
     expect(await screen.findByText("Book One")).toBeTruthy();
     expect(await screen.findByText("Reader Book")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "save to library" }));
-    await waitFor(() => expect(screen.getByText("saved to library: Book One")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Save to library" }));
+    await waitFor(() => expect(screen.getByText("Saved to library: Book One")).toBeTruthy());
     fireEvent.click(screen.getByRole("link", { name: "Reader Book" }));
     expect(await screen.findByText("Hello reader")).toBeTruthy();
     expect(view.container.querySelector("pre")?.textContent).toBe("Hello reader");
-    expect(screen.getByRole("link", { name: "download" }).getAttribute("href")).toBe("/api/library/b2/download");
+    expect(screen.getByRole("link", { name: "Download" }).getAttribute("href")).toBe("/api/library/b2/download");
   });
 
   it("searches Jellyfin and plays video and audio", async () => {
@@ -392,7 +395,7 @@ describe("panel app", () => {
     const urlInput = await screen.findByLabelText("Prowlarr URL");
     fireEvent.change(urlInput, { target: { value: "http://prowlarr:9696" } });
     fireEvent.change(screen.getByLabelText("Prowlarr API key"), { target: { value: "secret" } });
-    fireEvent.click(screen.getByRole("button", { name: "save settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
     await waitFor(() => expect(screen.getByText(/Settings saved/)).toBeTruthy());
     const savedCall = fetchMock.mock.calls.find(
       ([url, init]) => url === "/api/settings" && init?.method === "PUT",
@@ -405,8 +408,8 @@ describe("panel app", () => {
     expect((screen.getByLabelText("Prowlarr API key") as HTMLInputElement).value).toBe("");
     expect(screen.getAllByText(/set/).length).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByRole("button", { name: "reset to environment defaults" }));
-    fireEvent.click(screen.getByRole("button", { name: "confirm reset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset to environment defaults" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm reset" }));
     await waitFor(() => expect(screen.getByText(/Settings reset/)).toBeTruthy());
     expect(
       fetchMock.mock.calls.some(([url, init]) => url === "/api/settings" && init?.method === "DELETE"),
@@ -419,7 +422,7 @@ describe("panel app", () => {
     window.history.replaceState(null, "", "/soulseek?q=album");
     render(<PanelApp />);
     expect(await screen.findByText("album.flac")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "download" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/soulseek/download",
