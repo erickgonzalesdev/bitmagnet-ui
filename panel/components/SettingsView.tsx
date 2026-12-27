@@ -211,34 +211,16 @@ export function SettingsView({ client, onUpdated }: { client: Client; onUpdated?
 
   if (error && !view) {
     return (
-      <>
-        <div className="page-head">
-          <div>
-            <h1>Settings</h1>
-            <p className="page-sub">Configure connections and providers.</p>
-          </div>
-        </div>
-        <div className="notice" role="alert">
-          <ErrorMessage>{error}</ErrorMessage>
-          <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)}>
-            Retry
-          </button>
-        </div>
-      </>
+      <div className="notice" role="alert">
+        <ErrorMessage>{error}</ErrorMessage>
+        <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)}>
+          Retry
+        </button>
+      </div>
     );
   }
   if (!view || !form || loading) {
-    return (
-      <>
-        <div className="page-head">
-          <div>
-            <h1>Settings</h1>
-            <p className="page-sub">Configure connections and providers.</p>
-          </div>
-        </div>
-        <Busy />
-      </>
-    );
+    return <Busy />;
   }
 
   const secretField = (
@@ -272,14 +254,6 @@ export function SettingsView({ client, onUpdated }: { client: Client; onUpdated?
 
   return (
     <form className="settings-form" onSubmit={save}>
-      <div className="page-head">
-        <div>
-          <h1>Settings</h1>
-          <p className="page-sub">Configure connections and providers.</p>
-        </div>
-        <span className="chip">{view.storedOverrides ? "Saved overrides active" : "Environment defaults"}</span>
-      </div>
-
       {actionError ? (
         <div className="notice" role="alert">
           <ErrorMessage>{actionError}</ErrorMessage>
@@ -292,7 +266,12 @@ export function SettingsView({ client, onUpdated }: { client: Client; onUpdated?
       ) : null}
 
       <section className="settings-section">
-        <h2 className="dash-head">Instance</h2>
+        <div className="section-head">
+          <h2 className="dash-head">Instance</h2>
+          <span className="chip">
+            {view.storedOverrides ? "Saved overrides active" : "Environment defaults"}
+          </span>
+        </div>
         <div className="settings-grid">
           <div className="settings-field span-all">
             <Field htmlFor="setting-bitmagnet-url">Bitmagnet URL</Field>

@@ -36,38 +36,18 @@ export function StatusView({ client }: { client: Client }) {
     };
   }, [client, refresh]);
 
-  const head = (
-    <div className="page-head">
-      <div>
-        <h1>Status</h1>
-        <p className="page-sub">Health, workers, and queue.</p>
-      </div>
-      <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)} disabled={loading}>
-        {loading ? "Refreshing…" : "Refresh"}
-      </button>
-    </div>
-  );
-
   if (error) {
     return (
-      <>
-        {head}
-        <div className="notice" role="alert">
-          <ErrorMessage>{error}</ErrorMessage>
-          <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)}>
-            Retry
-          </button>
-        </div>
-      </>
+      <div className="notice" role="alert">
+        <ErrorMessage>{error}</ErrorMessage>
+        <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)}>
+          Retry
+        </button>
+      </div>
     );
   }
   if (!config || !statusData || !queue) {
-    return (
-      <>
-        {head}
-        <Busy />
-      </>
-    );
+    return <Busy />;
   }
 
   const workers = statusData.workers.listAll.workers;
@@ -75,7 +55,21 @@ export function StatusView({ client }: { client: Client }) {
 
   return (
     <>
-      {head}
+      <div className="stats-row">
+        <span className="chip strong">{statusData.health.status}</span>
+        <span className="muted">
+          workers {started}/{workers.length}
+        </span>
+        <span className="muted">{queue.totalCount} queue jobs</span>
+        <button
+          type="button"
+          className="inline-btn stats-refresh"
+          onClick={() => setRefresh((value) => value + 1)}
+          disabled={loading}
+        >
+          {loading ? "Refreshing…" : "Refresh"}
+        </button>
+      </div>
       <div className="dash-grid">
         <section className="dash-block">
           <h2 className="dash-head">Instance</h2>

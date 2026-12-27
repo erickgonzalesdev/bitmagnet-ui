@@ -290,8 +290,14 @@ describe("panel app", () => {
   it("renders search results and navigation", async () => {
     vi.stubGlobal("fetch", fetchMock);
     window.history.replaceState(null, "", "/?q=matrix");
-    render(<PanelApp />);
+    const view = render(<PanelApp />);
     expect(await screen.findByText("The Matrix")).toBeTruthy();
+    expect(document.querySelector(".page-head")).toBeNull();
+    expect(screen.queryByText("Search the bitmagnet torrent index.")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Search" })).toBeNull();
+    const layout = view.container.querySelector(".search-layout");
+    expect(layout?.firstElementChild?.classList.contains("facets")).toBe(true);
+    expect(layout?.querySelector(".results-pane .search-head input")).toBeTruthy();
     expect(screen.getByText("The.Matrix.1999.1080p.BluRay.x264-GROUP")).toBeTruthy();
     expect(await screen.findByText("vdev")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /add to qbit/i })).toBeNull();
@@ -391,7 +397,8 @@ describe("panel app", () => {
     vi.stubGlobal("fetch", fetchMock);
     window.history.replaceState(null, "", "/settings");
     render(<PanelApp />);
-    expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
+    expect(await screen.findByText("Environment defaults")).toBeTruthy();
+    expect(document.querySelector(".page-head")).toBeNull();
     const urlInput = await screen.findByLabelText("Prowlarr URL");
     fireEvent.change(urlInput, { target: { value: "http://prowlarr:9696" } });
     fireEvent.change(screen.getByLabelText("Prowlarr API key"), { target: { value: "secret" } });

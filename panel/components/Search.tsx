@@ -321,67 +321,6 @@ function BitmagnetSearch({
   }
 
   return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1>Search</h1>
-          <p className="page-sub">Search the bitmagnet torrent index.</p>
-        </div>
-      </div>
-
-      <div className="search-head">
-        <form className="searchbar" onSubmit={submitQuery}>
-          <Input
-            data-search-input=""
-            className="font-mono"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder='Search torrents — "phrase", | or, ! not, prefix*, .after'
-            aria-label="Search torrents"
-          />
-          <Button type="submit" variant="primary">
-            Search
-          </Button>
-          {view.q ? (
-            <Button variant="quiet" onClick={clearQuery}>
-              Clear
-            </Button>
-          ) : null}
-        </form>
-
-        <div className="tabs" role="tablist" aria-label="Content type">
-          <button
-            type="button"
-            className={view.type === "" ? "tab here" : "tab"}
-            aria-pressed={view.type === ""}
-            onClick={() => setType("")}
-          >
-            All
-          </button>
-          {contentTypeTabs.map((tab) => (
-            <button
-              key={tab.value}
-              type="button"
-              className={view.type === tab.value ? "tab here" : "tab"}
-              aria-pressed={view.type === tab.value}
-              onClick={() => setType(tab.value)}
-            >
-              {tab.label}
-              <span className="count">
-                {tab.isEstimate ? "~" : ""}
-                {tab.count}
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {actionError ? (
-        <div className="notice" role="alert">
-          <ErrorMessage>{actionError}</ErrorMessage>
-        </div>
-      ) : null}
-
       <div className="search-layout">
         <aside className="facets" aria-label="Filters">
           {facetGroups.map((facet) => (
@@ -432,6 +371,59 @@ function BitmagnetSearch({
         </aside>
 
         <section className="results-pane" aria-busy={loading}>
+          <div className="search-head">
+            <form className="searchbar" onSubmit={submitQuery}>
+              <Input
+                data-search-input=""
+                className="font-mono"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                placeholder='Search torrents — "phrase", | or, ! not, prefix*, .after'
+                aria-label="Search torrents"
+              />
+              <Button type="submit" variant="primary">
+                Search
+              </Button>
+              {view.q ? (
+                <Button variant="quiet" onClick={clearQuery}>
+                  Clear
+                </Button>
+              ) : null}
+            </form>
+
+            <div className="tabs" role="tablist" aria-label="Content type">
+              <button
+                type="button"
+                className={view.type === "" ? "tab here" : "tab"}
+                aria-pressed={view.type === ""}
+                onClick={() => setType("")}
+              >
+                All
+              </button>
+              {contentTypeTabs.map((tab) => (
+                <button
+                  key={tab.value}
+                  type="button"
+                  className={view.type === tab.value ? "tab here" : "tab"}
+                  aria-pressed={view.type === tab.value}
+                  onClick={() => setType(tab.value)}
+                >
+                  {tab.label}
+                  <span className="count">
+                    {tab.isEstimate ? "~" : ""}
+                    {tab.count}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {actionError ? (
+            <div className="notice" role="alert">
+              <ErrorMessage>{actionError}</ErrorMessage>
+            </div>
+          ) : null}
+
           <div className="results-bar">
             <span className="results-count">{resultsCountText()}</span>
             <div className="results-controls">
@@ -455,7 +447,6 @@ function BitmagnetSearch({
           {renderResults()}
         </section>
       </div>
-    </>
   );
 }
 

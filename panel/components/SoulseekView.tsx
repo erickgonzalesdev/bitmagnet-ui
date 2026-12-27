@@ -166,18 +166,10 @@ export function SoulseekView({
 
   if (!configured) {
     return (
-      <>
-        <div className="page-head">
-          <div>
-            <h1>Soulseek</h1>
-            <p className="page-sub">Search and download from Soulseek.</p>
-          </div>
-        </div>
-        <div className="notice">
-          <p>Soulseek is not configured.</p>
-          <p className="muted">Configure the slskd URL and API key in Settings.</p>
-        </div>
-      </>
+      <div className="notice">
+        <p>Soulseek is not configured.</p>
+        <p className="muted">Configure the slskd URL and API key in Settings.</p>
+      </div>
     );
   }
 
@@ -200,21 +192,6 @@ export function SoulseekView({
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Soulseek</h1>
-          <p className="page-sub">Search and download from Soulseek.</p>
-        </div>
-        <button
-          type="button"
-          className="inline-btn"
-          onClick={() => setStatusRefresh((value) => value + 1)}
-          disabled={statusLoading}
-        >
-          {statusLoading ? "Refreshing…" : "Refresh"}
-        </button>
-      </div>
-
       {statusError ? (
         <div className="notice" role="alert">
           <ErrorMessage>{statusError}</ErrorMessage>
@@ -237,6 +214,14 @@ export function SoulseekView({
         {server?.username ? <span>{server.username}</span> : null}
         {server?.state != null ? <span className="chip">{slskdStateLabel(server.state)}</span> : null}
         <span className="muted">{transfers.length} downloads</span>
+        <button
+          type="button"
+          className="inline-btn stats-refresh"
+          onClick={() => setStatusRefresh((value) => value + 1)}
+          disabled={statusLoading}
+        >
+          {statusLoading ? "Refreshing…" : "Refresh"}
+        </button>
       </div>
 
       <div className="search-head">

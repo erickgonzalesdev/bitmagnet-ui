@@ -328,13 +328,6 @@ export function BooksView({
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Books</h1>
-          <p className="page-sub">Find books and manage your library.</p>
-        </div>
-      </div>
-
       <div className="search-head">
         <form className="searchbar" onSubmit={submit}>
           <Input

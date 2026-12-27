@@ -95,18 +95,10 @@ export function ProwlarrSearch({
 
   if (!configured) {
     return (
-      <>
-        <div className="page-head">
-          <div>
-            <h1>Prowlarr</h1>
-            <p className="page-sub">Search releases across your indexers.</p>
-          </div>
-        </div>
-        <div className="notice">
-          <p>Prowlarr is not configured.</p>
-          <p className="muted">Configure the Prowlarr URL and API key in Settings.</p>
-        </div>
-      </>
+      <div className="notice">
+        <p>Prowlarr is not configured.</p>
+        <p className="muted">Configure the Prowlarr URL and API key in Settings.</p>
+      </div>
     );
   }
 
@@ -193,13 +185,6 @@ export function ProwlarrSearch({
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Prowlarr</h1>
-          <p className="page-sub">Search releases across your indexers.</p>
-        </div>
-      </div>
-
       <div className="search-head">
         <form className="searchbar" onSubmit={submit}>
           <Input

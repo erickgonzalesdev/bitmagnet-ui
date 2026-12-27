@@ -108,18 +108,10 @@ export function JellyfinView({
 
   if (!configured) {
     return (
-      <>
-        <div className="page-head">
-          <div>
-            <h1>Jellyfin</h1>
-            <p className="page-sub">Browse and play your Jellyfin library.</p>
-          </div>
-        </div>
-        <div className="notice">
-          <p>Jellyfin is not configured.</p>
-          <p className="muted">Configure the Jellyfin URL and API key in Settings.</p>
-        </div>
-      </>
+      <div className="notice">
+        <p>Jellyfin is not configured.</p>
+        <p className="muted">Configure the Jellyfin URL and API key in Settings.</p>
+      </div>
     );
   }
 
@@ -237,13 +229,6 @@ export function JellyfinView({
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Jellyfin</h1>
-          <p className="page-sub">Browse and play your Jellyfin library.</p>
-        </div>
-      </div>
-
       <div className="search-head">
         <form className="searchbar" onSubmit={submit}>
           <Input

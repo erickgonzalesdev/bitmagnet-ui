@@ -100,18 +100,10 @@ export function TorrentsView({ client, configured }: { client: Client; configure
 
   if (!configured) {
     return (
-      <>
-        <div className="page-head">
-          <div>
-            <h1>Torrents</h1>
-            <p className="page-sub">Manage transfers in qBittorrent.</p>
-          </div>
-        </div>
-        <div className="notice">
-          <p>qBittorrent is not configured.</p>
-          <p className="muted">Configure the qBittorrent URL and credentials in Settings.</p>
-        </div>
-      </>
+      <div className="notice">
+        <p>qBittorrent is not configured.</p>
+        <p className="muted">Configure the qBittorrent URL and credentials in Settings.</p>
+      </div>
     );
   }
 
@@ -127,16 +119,6 @@ export function TorrentsView({ client, configured }: { client: Client; configure
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Torrents</h1>
-          <p className="page-sub">Manage transfers in qBittorrent.</p>
-        </div>
-        <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)} disabled={loading}>
-          {loading ? "Refreshing…" : "Refresh"}
-        </button>
-      </div>
-
       {actionError ? (
         <div className="notice" role="alert">
           <ErrorMessage>{actionError}</ErrorMessage>
@@ -165,6 +147,14 @@ export function TorrentsView({ client, configured }: { client: Client; configure
             {data?.transfer.up_info_data != null ? (
               <span className="muted">uploaded {formatBytes(data.transfer.up_info_data)}</span>
             ) : null}
+            <button
+              type="button"
+              className="inline-btn stats-refresh"
+              onClick={() => setRefresh((value) => value + 1)}
+              disabled={loading}
+            >
+              {loading ? "Refreshing…" : "Refresh"}
+            </button>
           </div>
 
           <form className="searchbar add-bar" onSubmit={addTorrent}>
