@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   MEDIA_FILTERS,
   PROWLARR_CATEGORIES,
@@ -13,6 +13,14 @@ import {
   type ProwlarrRelease,
 } from "@bitmagnet/api";
 import { Busy, Button, Empty, ErrorMessage, Input } from "@bitmagnet/ui";
+
+type ActionState = "adding" | "queued" | "error";
+
+function actionLabel(state: ActionState | undefined): string {
+  if (state === "adding") return "adding…";
+  if (state === "queued") return "queued";
+  return "add to qbit";
+}
 
 export function ProwlarrSearch({
   client,
@@ -33,7 +41,7 @@ export function ProwlarrSearch({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [actionState, setActionState] = useState<Record<string, "adding" | "queued">>({});
+  const [actionState, setActionState] = useState<Record<string, ActionState>>({});
   const [refresh, setRefresh] = useState(0);
   const requestId = useRef(0);
 
@@ -76,7 +84,7 @@ export function ProwlarrSearch({
     if (!url) return;
     setActionState((state) => ({ ...state, [key]: "adding" }));
     const res = await client.addTorrent({ urls: url });
-    setActionState((state) => ({ ...state, [key]: res.ok ? "queued" : "adding" }));
+    setActionState((state) => ({ ...state, [key]: res.ok ? "queued" : "error" }));
     if (res.ok) {
       setActionError(null);
       setRefresh((value) => value + 1);
@@ -89,8 +97,89 @@ export function ProwlarrSearch({
     return (
       <div className="notice">
         <p>Prowlarr is not configured.</p>
-        <p className="muted">Set PROWLARR_URL and PROWLARR_API_KEY on the Rust server.</p>
+        <p className="muted">Configure Prowlarr URL and API key in Settings.</p>
       </div>
+    );
+  }
+
+  let countLabel: string | null = null;
+  if (loading) countLabel = "searching indexers…";
+  else if (result) countLabel = `${result.length} release${result.length === 1 ? "" : "s"}`;
+  else if (view.q.length === 0) countLabel = "Enter a query to search Prowlarr indexers.";
+
+  let body: ReactNode = null;
+  if (error) {
+    body = (
+      <div className="notice" role="alert">
+        <ErrorMessage>{error}</ErrorMessage>
+        <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)}>
+          retry
+        </button>
+      </div>
+    );
+  } else if (view.q.length === 0) {
+    body = <Empty>Search across your Prowlarr indexers.</Empty>;
+  } else if (loading && result === null) {
+    body = <Busy />;
+  } else if (result && result.length === 0) {
+    body = <Empty>No releases for “{view.q}”.</Empty>;
+  } else if (result) {
+    body = (
+      <ul className="results">
+        {result.map((release, index) => {
+          const key = String(release.guid || release.downloadUrl || `${release.indexer || "release"}-${index}`);
+          const url = release.magnetUrl || release.downloadUrl || null;
+          const usenet = (release.protocol || "").toLowerCase() === "usenet";
+          const state = actionState[key];
+          return (
+            <li className="result" key={key}>
+              <div className="result-main">
+                <a
+                  className="result-title"
+                  href={release.infoUrl || url || "#"}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {release.title || "(untitled release)"}
+                </a>
+                <div className="result-actions">
+                  {qbittorrent && url && !usenet ? (
+                    <button
+                      type="button"
+                      className="inline-btn"
+                      disabled={state === "adding"}
+                      onClick={() => queue(release, key)}
+                    >
+                      {actionLabel(state)}
+                    </button>
+                  ) : null}
+                  {url ? (
+                    <a className="inline-btn" href={url} target="_blank" rel="noreferrer">
+                      open
+                    </a>
+                  ) : null}
+                </div>
+              </div>
+              <div className="result-meta">
+                {release.indexer ? <span className="chip strong">{release.indexer}</span> : null}
+                {release.protocol ? <span className="chip">{release.protocol}</span> : null}
+                {release.size == null ? null : <span>{formatBytes(release.size)}</span>}
+                {release.seeders == null ? null : (
+                  <span>
+                    ↑{release.seeders} ↓{release.leechers ?? 0}
+                  </span>
+                )}
+                {release.publishDate ? <span>{formatDate(release.publishDate)}</span> : null}
+                {(release.categories ?? []).slice(0, 4).map((category) => (
+                  <span className="chip" key={category.id}>
+                    {category.name || category.id}
+                  </span>
+                ))}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     );
   }
 
@@ -139,87 +228,10 @@ export function ProwlarrSearch({
         ) : null}
 
         <div className="results-bar">
-          <span className="results-count">
-            {loading
-              ? "searching indexers…"
-              : result
-                ? `${result.length} release${result.length === 1 ? "" : "s"}`
-                : view.q
-                  ? null
-                  : "Enter a query to search Prowlarr indexers."}
-          </span>
+          <span className="results-count">{countLabel}</span>
         </div>
 
-        {error ? (
-          <div className="notice" role="alert">
-            <ErrorMessage>{error}</ErrorMessage>
-            <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)}>
-              retry
-            </button>
-          </div>
-        ) : !view.q ? (
-          <Empty>Search across your Prowlarr indexers.</Empty>
-        ) : loading && !result ? (
-          <Busy />
-        ) : result && result.length === 0 ? (
-          <Empty>No releases for “{view.q}”.</Empty>
-        ) : result ? (
-          <ul className="results">
-            {result.map((release, index) => {
-              const key = String(release.guid || release.downloadUrl || `${release.indexer || "release"}-${index}`);
-              const url = release.magnetUrl || release.downloadUrl || null;
-              const usenet = (release.protocol || "").toLowerCase() === "usenet";
-              const state = actionState[key];
-              return (
-                <li className="result" key={key}>
-                  <div className="result-main">
-                    <a
-                      className="result-title"
-                      href={release.infoUrl || url || "#"}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {release.title || "(untitled release)"}
-                    </a>
-                    <div className="result-actions">
-                      {qbittorrent && url && !usenet ? (
-                        <button
-                          type="button"
-                          className="inline-btn"
-                          disabled={state === "adding"}
-                          onClick={() => queue(release, key)}
-                        >
-                          {state === "adding" ? "adding…" : state === "queued" ? "queued" : "add to qbit"}
-                        </button>
-                      ) : null}
-                      {url ? (
-                        <a className="inline-btn" href={url} target="_blank" rel="noreferrer">
-                          open
-                        </a>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className="result-meta">
-                    {release.indexer ? <span className="chip strong">{release.indexer}</span> : null}
-                    {release.protocol ? <span className="chip">{release.protocol}</span> : null}
-                    {release.size != null ? <span>{formatBytes(release.size)}</span> : null}
-                    {release.seeders != null ? (
-                      <span>
-                        ↑{release.seeders ?? 0} ↓{release.leechers ?? 0}
-                      </span>
-                    ) : null}
-                    {release.publishDate ? <span>{formatDate(release.publishDate)}</span> : null}
-                    {(release.categories ?? []).slice(0, 4).map((category) => (
-                      <span className="chip" key={category.id}>
-                        {category.name || category.id}
-                      </span>
-                    ))}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        ) : null}
+        {body}
       </section>
     </>
   );

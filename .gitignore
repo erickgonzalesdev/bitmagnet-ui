@@ -11,6 +11,7 @@ next-env.d.ts
 
 # Local data and secrets
 .env
+data/
 .env.*
 !.env.example
 .DS_Store

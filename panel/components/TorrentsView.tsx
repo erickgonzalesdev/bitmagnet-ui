@@ -94,7 +94,7 @@ export function TorrentsView({ client, configured }: { client: Client; configure
     return (
       <div className="notice">
         <p>qBittorrent is not configured.</p>
-        <p className="muted">Set QBITTORRENT_URL (and QBITTORRENT_USERNAME/QBITTORRENT_PASSWORD if needed).</p>
+        <p className="muted">Configure qBittorrent URL and credentials in Settings.</p>
       </div>
     );
   }

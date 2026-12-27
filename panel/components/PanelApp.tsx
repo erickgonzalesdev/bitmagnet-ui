@@ -14,6 +14,7 @@ import { normalizePath, Shell, type Command } from "@bitmagnet/shell";
 import { BookReader } from "./BookReader";
 import { NotFound } from "./NotFound";
 import { Search } from "./Search";
+import { SettingsView } from "./SettingsView";
 import { SoulseekView } from "./SoulseekView";
 import { StatusView } from "./StatusView";
 import { Torrent } from "./Torrent";
@@ -27,6 +28,7 @@ const commands: Command[] = [
   { name: "torrents", desc: "manage qBittorrent torrents" },
   { name: "soulseek", desc: "search and download from Soulseek [query]" },
   { name: "status", desc: "bitmagnet status and queue" },
+  { name: "settings", desc: "configure bitmagnet and providers" },
   { name: "torrent", desc: "open torrent <infoHash>" },
   { name: "help", desc: "show keys and search syntax" },
 ];
@@ -38,6 +40,7 @@ const tags = [
   { key: "d", name: "torrents", href: "/torrents" },
   { key: "m", name: "soulseek", href: "/soulseek" },
   { key: "i", name: "status", href: "/status" },
+  { key: "c", name: "settings", href: "/settings" },
 ];
 
 type Location = { path: string; search: string };
@@ -59,6 +62,7 @@ export function PanelApp() {
   const client = useMemo(() => createClient(), []);
   const [loc, setLoc] = useState<Location>({ path: "/", search: "" });
   const [config, setConfig] = useState<Config | null>(null);
+  const [configRefresh, setConfigRefresh] = useState(0);
 
   useEffect(() => {
     const sync = () => setLoc({ path: window.location.pathname, search: window.location.search });
@@ -75,7 +79,7 @@ export function PanelApp() {
     return () => {
       active = false;
     };
-  }, [client]);
+  }, [client, configRefresh]);
 
   useEffect(() => {
     const path = normalizePath(loc.path);
@@ -83,6 +87,7 @@ export function PanelApp() {
     const readerId = path.startsWith("/reader/") ? decodeURIComponent(path.slice("/reader/".length)) : null;
     let title = "bitmagnet";
     if (path === "/status") title = "status · bitmagnet";
+    else if (path === "/settings") title = "settings · bitmagnet";
     else if (path === "/torrents") title = "torrents · bitmagnet";
     else if (path === "/soulseek") title = "soulseek · bitmagnet";
     else if (torrentHash !== null) title = "torrent · bitmagnet";
@@ -127,6 +132,10 @@ export function PanelApp() {
     const arg = line.slice(name.length).trim();
     if (name === "status") {
       navigate("/status");
+      return;
+    }
+    if (name === "settings") {
+      navigate("/settings");
       return;
     }
     if (name === "help") {
@@ -178,6 +187,8 @@ export function PanelApp() {
     >
       {path === "/status" ? (
         <StatusView client={client} />
+      ) : path === "/settings" ? (
+        <SettingsView client={client} onUpdated={() => setConfigRefresh((value) => value + 1)} />
       ) : path === "/torrents" ? (
         <TorrentsView client={client} configured={config?.providers.qbittorrent.configured ?? false} />
       ) : path === "/soulseek" ? (

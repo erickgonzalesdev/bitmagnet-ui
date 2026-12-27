@@ -19,6 +19,7 @@ COPY --from=web /src/panel/public ./next/panel/public
 COPY panel/docker-entrypoint.sh /usr/local/bin/panel-entrypoint
 RUN chmod +x /usr/local/bin/panel-entrypoint
 ENV BITMAGNET_URL=http://127.0.0.1:3333
+ENV BITMAGNET_UI_CONFIG=/app/data/settings.json
 ENV HOSTNAME=0.0.0.0
 EXPOSE 8080
 CMD ["panel-entrypoint"]

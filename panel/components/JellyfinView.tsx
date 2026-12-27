@@ -110,7 +110,7 @@ export function JellyfinView({
     return (
       <div className="notice">
         <p>Jellyfin is not configured.</p>
-        <p className="muted">Set JELLYFIN_URL and JELLYFIN_API_KEY on the Rust server.</p>
+        <p className="muted">Configure Jellyfin URL and API key in Settings.</p>
       </div>
     );
   }

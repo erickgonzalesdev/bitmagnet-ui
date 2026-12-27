@@ -201,7 +201,7 @@ export function BooksView({
           <div className="notice">
             <p>Anna’s Archive and LibGen are not configured.</p>
             <p className="muted">
-              Set ANNAS_ARCHIVE_URL (optional ANNAS_ARCHIVE_API_KEY) or LIBGEN_URL on the Rust server.
+              Configure Anna’s Archive or LibGen in Settings.
             </p>
           </div>
         ) : (
@@ -300,7 +300,7 @@ export function BooksView({
         {!libraryConfigured ? (
           <div className="notice">
             <p>Book library is not configured.</p>
-            <p className="muted">Set BOOKS_DIR on the Rust server to store and read downloaded books.</p>
+            <p className="muted">Configure a books directory in Settings to store and read downloaded books.</p>
           </div>
         ) : libraryError ? (
           <div className="notice" role="alert">

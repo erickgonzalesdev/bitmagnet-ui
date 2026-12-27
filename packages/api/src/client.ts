@@ -12,6 +12,8 @@ import type {
   ProwlarrRelease,
   QueueJobsResult,
   SearchResult,
+  SettingsPatch,
+  SettingsView,
   SlskdSearch,
   SoulseekStatus,
   StatusData,
@@ -90,6 +92,9 @@ export type Client = {
   downloadBook(input: BookDownloadInput): Promise<ApiResult<BookDownloadResult>>;
   fetchLibrary(): Promise<ApiResult<LibraryBook[]>>;
   removeLibraryBook(id: string): Promise<ApiResult<{ ok: true }>>;
+  fetchSettings(): Promise<ApiResult<SettingsView>>;
+  updateSettings(patch: SettingsPatch): Promise<ApiResult<SettingsView>>;
+  resetSettings(): Promise<ApiResult<SettingsView>>;
 };
 
 export type BookSearchStateInput = {
@@ -280,6 +285,19 @@ export function createClient(options: ClientOptions = {}): Client {
     },
     removeLibraryBook(id) {
       return request<{ ok: true }>(`/api/library/${encodeURIComponent(id)}`, { method: "DELETE" });
+    },
+    fetchSettings() {
+      return request<SettingsView>("/api/settings");
+    },
+    updateSettings(patch) {
+      return request<SettingsView>("/api/settings", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+    },
+    resetSettings() {
+      return request<SettingsView>("/api/settings", { method: "DELETE" });
     },
   };
 }

@@ -168,7 +168,7 @@ export function SoulseekView({
     return (
       <div className="notice">
         <p>Soulseek is not configured.</p>
-        <p className="muted">Set SLSKD_URL (and SLSKD_API_KEY if slskd requires authentication).</p>
+        <p className="muted">Configure slskd URL and API key in Settings.</p>
       </div>
     );
   }

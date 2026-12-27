@@ -173,4 +173,37 @@ describe("provider api client", () => {
     expect(items.ok).toBe(true);
     expect(calls[5].url).toBe("/api/jellyfin/items?q=matrix&limit=5");
   });
+
+  it("reads, updates, and resets settings", async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const client = createClient({
+      fetch: async (url, init) => {
+        calls.push({ url: String(url), init });
+        return jsonResponse({ bitmagnetUrl: "http://127.0.0.1:3333", storedOverrides: true });
+      },
+    });
+
+    const fetched = await client.fetchSettings();
+    expect(fetched.ok).toBe(true);
+    expect(calls[0].url).toBe("/api/settings");
+
+    const saved = await client.updateSettings({
+      prowlarrUrl: "http://prowlarr:9696",
+      prowlarrApiKey: "secret",
+      clearSecrets: ["qbittorrentPassword"],
+    });
+    expect(saved.ok).toBe(true);
+    expect(calls[1].url).toBe("/api/settings");
+    expect(calls[1].init?.method).toBe("PUT");
+    expect(JSON.parse(String(calls[1].init?.body))).toEqual({
+      prowlarrUrl: "http://prowlarr:9696",
+      prowlarrApiKey: "secret",
+      clearSecrets: ["qbittorrentPassword"],
+    });
+
+    const reset = await client.resetSettings();
+    expect(reset.ok).toBe(true);
+    expect(calls[2].url).toBe("/api/settings");
+    expect(calls[2].init?.method).toBe("DELETE");
+  });
 });
