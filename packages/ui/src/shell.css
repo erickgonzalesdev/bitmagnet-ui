@@ -44,7 +44,7 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.work { flex: 1 1 auto; min-height: 0; overflow: auto; width: 100%; padding: 0.65rem 0.75rem 0.85rem; }
+.work { flex: 1 1 auto; min-height: 0; overflow: auto; width: 100%; padding: 0 0.5rem 0.5rem; }
 .statusline { flex: 0 0 auto; border-top: 1px solid var(--border); background: var(--muted); }
 .statusline-inner {
   display: flex;
@@ -103,10 +103,10 @@ kbd { border: 1px solid var(--border); background: var(--muted); padding: 0 0.2r
 }
 .nav-row:hover { background: var(--hover-bg); }
 .nav-row[aria-current="true"], .nav-row:focus-visible { background: var(--selection-bg); }
-.dash-grid { display: grid; gap: 0.5rem; grid-template-columns: 1fr; }
+.dash-grid { display: grid; gap: 1px; grid-template-columns: 1fr; border: 1px solid var(--border); background: var(--border); }
 @media (min-width: 48rem) { .dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 72rem) { .dash-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.dash-block { min-width: 0; border: 1px solid var(--border); background: var(--card); padding: 0.5rem 0.65rem; }
+.dash-block { min-width: 0; border: 0; background: var(--card); padding: 0.5rem 0.65rem; }
 .dash-head { margin: 0 0 0.35rem; color: var(--muted-foreground); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; }
 .dash-row { display: flex; justify-content: space-between; gap: 1rem; padding: 0.15rem 0; border-bottom: 1px solid var(--border); font-size: 0.8125rem; }
 .dash-row:last-child { border-bottom: 0; }
