@@ -34,13 +34,21 @@ const commands: Command[] = [
 ];
 
 type Location = { path: string; search: string };
+type NavState = { app: true; depth: number };
+
+function navState(): NavState | null {
+  const state = window.history.state as Partial<NavState> | null;
+  return state?.app === true && typeof state.depth === "number" ? (state as NavState) : null;
+}
 
 function navigateTo(url: string, replace = false) {
   const target = new URL(url, window.location.origin);
   if (target.origin !== window.location.origin) return null;
   const next = target.pathname + target.search + target.hash;
-  if (replace) window.history.replaceState(null, "", next);
-  else window.history.pushState(null, "", next);
+  const current = navState();
+  const state: NavState = { app: true, depth: replace ? (current?.depth ?? 0) : (current?.depth ?? 0) + 1 };
+  if (replace) window.history.replaceState(state, "", next);
+  else window.history.pushState(state, "", next);
   if (!replace) window.scrollTo({ top: 0 });
   return { path: target.pathname, search: target.search };
 }
@@ -52,6 +60,13 @@ export function PanelApp() {
   const [configRefresh, setConfigRefresh] = useState(0);
 
   useEffect(() => {
+    if (!navState()) {
+      window.history.replaceState(
+        { app: true, depth: 0 } satisfies NavState,
+        "",
+        window.location.pathname + window.location.search + window.location.hash,
+      );
+    }
     const sync = () => setLoc({ path: window.location.pathname, search: window.location.search });
     sync();
     window.addEventListener("popstate", sync);
@@ -91,6 +106,15 @@ export function PanelApp() {
   const navigate = useCallback((url: string, opts: { replace?: boolean } = {}) => {
     const next = navigateTo(url, opts.replace);
     if (next) setLoc(next);
+  }, []);
+
+  const goBack = useCallback(() => {
+    const state = navState();
+    if (state && state.depth > 0) {
+      window.history.back();
+      return true;
+    }
+    return false;
   }, []);
 
   useEffect(() => {
@@ -186,6 +210,7 @@ export function PanelApp() {
       status={statusText}
       commands={commands}
       onNavigate={navigate}
+      onBack={goBack}
       onRun={onRun}
     >
       {path === "/status" ? (

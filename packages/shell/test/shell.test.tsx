@@ -91,6 +91,57 @@ describe("Shell keyboard modes", () => {
     expect(onNavigate).toHaveBeenCalledWith("/target");
   });
 
+  it("moves through controls including sidebar buttons and activates them", () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      () => ({ width: 100, height: 20, left: 10, top: 10, right: 110, bottom: 30, x: 10, y: 10, toJSON: () => ({}) }),
+    );
+    const onFacet = vi.fn();
+    const onResult = vi.fn();
+    render(
+      <Shell brand="bitmagnet" path="/" tags={[]} bindings={[]} commands={commands} onNavigate={() => {}} onRun={() => {}}>
+        <aside>
+          <button type="button" onClick={onFacet}>
+            Filter
+          </button>
+        </aside>
+        <section>
+          <a href="/t/abc" onClick={(event) => { event.preventDefault(); onResult(); }}>
+            Result
+          </a>
+        </section>
+      </Shell>,
+    );
+    fireEvent.keyDown(window, { key: "j" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Filter" }));
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onFacet).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(window, { key: "j" });
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Result" }));
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onResult).toHaveBeenCalledTimes(1);
+  });
+
+  it("pages results and uses the back callback", () => {
+    const onNext = vi.fn();
+    const onPrev = vi.fn();
+    const onBack = vi.fn(() => true);
+    const { onNavigate } = renderShell({ onBack });
+    const next = document.createElement("button");
+    next.dataset.pageNext = "";
+    next.addEventListener("click", onNext);
+    const prev = document.createElement("button");
+    prev.dataset.pagePrev = "";
+    prev.addEventListener("click", onPrev);
+    document.body.append(prev, next);
+    fireEvent.keyDown(window, { key: "]" });
+    expect(onNext).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(window, { key: "[" });
+    expect(onPrev).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(window, { key: "h" });
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
   it("navigates tags and parent paths", () => {
     const { onNavigate } = renderShell({
       path: "/apps/lessorg",

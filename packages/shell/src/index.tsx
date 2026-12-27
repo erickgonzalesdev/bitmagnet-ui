@@ -45,6 +45,7 @@ export type ShellProps = {
   bindings?: KeyBinding[];
   commands: Command[];
   onNavigate: (href: string) => void;
+  onBack?: () => boolean;
   onRun: (line: string) => string | void | Promise<string | void>;
   appKeys?: AppKeysHandler | null;
   appCommand?: AppCommandHandler | null;
@@ -61,6 +62,7 @@ export function Shell({
   bindings = defaultBindings,
   commands,
   onNavigate,
+  onBack,
   onRun,
   appKeys,
   appCommand,
@@ -225,12 +227,12 @@ export function Shell({
         onNavigate(tag.href);
         return;
       }
-      if (event.key === "j") {
+      if (event.key === "j" || event.key === "ArrowDown") {
         event.preventDefault();
         moveNav(1);
         return;
       }
-      if (event.key === "k") {
+      if (event.key === "k" || event.key === "ArrowUp") {
         event.preventDefault();
         moveNav(-1);
         return;
@@ -247,18 +249,25 @@ export function Shell({
         jumpNav("last");
         return;
       }
-      if (event.key === "Enter" || event.key === "l") {
-        if (document.activeElement?.closest("[data-nav]")) {
-          event.preventDefault();
-          followNav();
-        }
+      if (event.key === "Enter" || event.key === "l" || event.key === "ArrowRight") {
+        event.preventDefault();
+        followNav();
         return;
       }
-      if (event.key === "h" || event.key === "u") {
-        if (path !== "/") {
-          event.preventDefault();
-          onNavigate(parentPath(path));
-        }
+      if (event.key === "h" || event.key === "u" || event.key === "Backspace" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        if (onBack?.()) return;
+        if (path !== "/") onNavigate(parentPath(path));
+        return;
+      }
+      if (event.key === "]" || event.key === "[") {
+        event.preventDefault();
+        const next = event.key === "]";
+        const button = document.querySelector<HTMLButtonElement>(
+          next ? "[data-page-next]" : "[data-page-prev]",
+        );
+        if (button && !button.disabled) button.click();
+        else flash(next ? "No next page" : "No previous page");
         return;
       }
       if (event.key === "/") {
@@ -272,13 +281,13 @@ export function Shell({
       }
       setPending("");
     },
-    [appKeys, bindings, execute, help, mode, onNavigate, openHints, path, pending, setMode, tags, typeHint],
+    [appKeys, bindings, execute, flash, help, mode, onBack, onNavigate, openHints, path, pending, setMode, tags, typeHint],
   );
 
   const onFocus = useCallback(
     (event: FocusEvent) => {
       if (mode === "command" || mode === "hint") return;
-      if (typingTarget(event.target)) setMode("insert");
+      if (typingTarget(event.target) && !(event.target instanceof HTMLSelectElement)) setMode("insert");
     },
     [mode, setMode],
   );
@@ -400,13 +409,14 @@ export function Shell({
       {mode === "command" && (
         <div className="cmdline">
           {matches.length ? (
-            <ul className="completions" role="listbox" aria-label="Commands" ref={listRef}>
+            <ul className="completions" aria-label="Commands" ref={listRef}>
               {matches.map((item, index) => (
                 <li
                   key={`${item.name}-${index}`}
                   className={index === completion ? "active ui-selection" : ""}
                   role="option"
                   aria-selected={index === completion}
+                  tabIndex={-1}
                 >
                   <span>{item.name}</span>
                   <span className="muted">{item.desc}</span>
@@ -443,7 +453,7 @@ export function Shell({
       <footer className="statusline ui-status">
         <div className="statusline-inner">
           <span className="status-hint" title={message}>
-            {message || ": commands · / search · ? help"}
+            {message || "j/k move · Enter open · h back · [ ] page · : commands · ? help"}
           </span>
           <span className="mono status-path">{path}</span>
         </div>
@@ -466,29 +476,28 @@ export function Shell({
       )}
 
       {help && (
-        <div
-          className="help-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Keys"
-          tabIndex={-1}
-          ref={helpRef}
-          onClick={() => setHelp(false)}
-        >
-          <div className="help-panel" onClick={(event) => event.stopPropagation()}>
+        <div className="help-overlay" role="dialog" aria-modal="true" aria-label="Keys" tabIndex={-1} ref={helpRef}>
+          <div className="help-panel">
             <p className="help-head">
-              keys <span>Esc</span>
+              keys <button type="button" className="inline-btn" onClick={() => setHelp(false)}>
+                Esc
+              </button>
             </p>
             <p>
               <kbd>Esc</kbd> normal · <kbd>i</kbd> insert · <kbd>:</kbd> command · <kbd>f</kbd> hint
             </p>
             <p>
               <kbd>j</kbd>
-              <kbd>k</kbd> move · <kbd>Enter</kbd> open · <kbd>h</kbd> back · <kbd>g</kbd>
+              <kbd>k</kbd> or <kbd>↓</kbd>
+              <kbd>↑</kbd> move · <kbd>Enter</kbd>/<kbd>l</kbd> open · <kbd>h</kbd>/<kbd>←</kbd> back · <kbd>g</kbd>
               <kbd>g</kbd> top · <kbd>G</kbd> end
             </p>
             <p>
-              <kbd>/</kbd> search · <kbd>?</kbd> this list
+              <kbd>[</kbd> previous page · <kbd>]</kbd> next page · <kbd>Esc</kbd> leave field · <kbd>Tab</kbd> next
+              control
+            </p>
+            <p>
+              <kbd>/</kbd> search · <kbd>f</kbd> jump to control · <kbd>?</kbd> this list
             </p>
             <p>
               Type <kbd>:</kbd> for a command. Tab completes. Up and Down move the command list.

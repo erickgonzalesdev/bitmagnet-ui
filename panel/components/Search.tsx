@@ -301,6 +301,7 @@ function BitmagnetSearch({
           <button
             type="button"
             className="inline-btn"
+            data-page-prev=""
             disabled={view.page <= 1 || loading}
             onClick={() => setPage(view.page - 1)}
           >
@@ -310,6 +311,7 @@ function BitmagnetSearch({
           <button
             type="button"
             className="inline-btn"
+            data-page-next=""
             disabled={loading || !result.hasNextPage}
             onClick={() => setPage(view.page + 1)}
           >
