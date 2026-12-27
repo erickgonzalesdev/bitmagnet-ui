@@ -2,7 +2,11 @@ use std::time::Duration;
 
 use serde::Serialize;
 
+mod books;
+mod jellyfin;
 mod providers;
+pub use books::{find_file_link, AnnasArchive, BookResult, Libgen};
+pub use jellyfin::{Jellyfin, JellyfinImage, JellyfinItem, JellyfinStreamKind};
 pub use providers::{
     Prowlarr, Qbittorrent, ServiceError, Slskd, SlskdDownloadFile, TorrentAction,
 };

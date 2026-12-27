@@ -33,11 +33,18 @@ const item = {
     fileType: "video",
     sources: [{ key: "tpb", name: "TPB" }],
     tagNames: ["classic"],
-    magnetUri: "magnet:?xt=urn:btih:" + "a".repeat(40),
+    magnetUri: `magnet:?xt=urn:btih:${'a'.repeat(40)}`,
   },
 };
 
-type ProviderName = "prowlarr" | "qbittorrent" | "soulseek";
+type ProviderName =
+  | "prowlarr"
+  | "qbittorrent"
+  | "soulseek"
+  | "jellyfin"
+  | "annasArchive"
+  | "libgen"
+  | "library";
 
 let enabled: ProviderName[] = [];
 
@@ -63,6 +70,10 @@ const fetchMock = vi.fn((url: string, init?: RequestInit) => {
         prowlarr: providerConfig("prowlarr"),
         qbittorrent: providerConfig("qbittorrent"),
         soulseek: providerConfig("soulseek"),
+        jellyfin: providerConfig("jellyfin"),
+        annasArchive: providerConfig("annasArchive"),
+        libgen: providerConfig("libgen"),
+        library: providerConfig("library"),
       },
     });
   }
@@ -123,6 +134,86 @@ const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     });
   }
   if (url === "/api/soulseek/download" || url === "/api/soulseek/action") {
+    return json({ ok: true });
+  }
+  if (url === "/api/jellyfin/status") {
+    return json({ ServerName: "Home", Version: "10.10.0" });
+  }
+  if (url.startsWith("/api/jellyfin/items")) {
+    return json([
+      {
+        id: "movie-1",
+        name: "The Matrix",
+        type: "Movie",
+        productionYear: 1999,
+        overview: "A hacker learns the truth.",
+      },
+      {
+        id: "song-1",
+        name: "Song One",
+        type: "Audio",
+        artists: ["Artist"],
+        album: "Album",
+      },
+    ]);
+  }
+  if (url.startsWith("/api/books/search")) {
+    return json({
+      items: [
+        {
+          id: "annas:0123456789abcdef0123456789abcdef",
+          source: "annas",
+          md5: "0123456789abcdef0123456789abcdef",
+          title: "Book One",
+          author: "Jim Author",
+          format: "epub",
+          year: "2020",
+          size: "1 MB",
+          url: "https://annas.example/md5/0123456789abcdef0123456789abcdef",
+        },
+      ],
+      errors: [],
+    });
+  }
+  if (url === "/api/books/download") {
+    return json({
+      book: {
+        id: "b1",
+        title: "Book One",
+        author: "Jim Author",
+        format: "epub",
+        filename: "b1.epub",
+        size: 8,
+        addedAt: 1700000000,
+        source: "annas",
+        md5: "0123456789abcdef0123456789abcdef",
+        language: null,
+        year: "2020",
+      },
+      duplicate: false,
+    });
+  }
+  if (url === "/api/library") {
+    return json([
+      {
+        id: "b2",
+        title: "Reader Book",
+        author: "Reader Author",
+        format: "txt",
+        filename: "b2.txt",
+        size: 12,
+        addedAt: 1700000001,
+        source: "annas",
+        md5: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        language: null,
+        year: null,
+      },
+    ]);
+  }
+  if (url === "/api/library/b2/file") {
+    return Promise.resolve(new Response("Hello reader", { status: 200 }));
+  }
+  if (url.startsWith("/api/library/")) {
     return json({ ok: true });
   }
 
@@ -216,6 +307,41 @@ describe("panel app", () => {
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/torrents/add",
         expect.objectContaining({ method: "POST" }),
+      ),
+    );
+  });
+
+  it("searches books, saves to library, and reads a text book", async () => {
+    enabled = ["annasArchive", "library"];
+    vi.stubGlobal("fetch", fetchMock);
+    window.history.replaceState(null, "", "/?source=books&q=matrix");
+    const view = render(<PanelApp />);
+    expect(await screen.findByText("Book One")).toBeTruthy();
+    expect(await screen.findByText("Reader Book")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "save to library" }));
+    await waitFor(() => expect(screen.getByText("saved to library: Book One")).toBeTruthy());
+    fireEvent.click(screen.getByRole("link", { name: "Reader Book" }));
+    expect(await screen.findByText("Hello reader")).toBeTruthy();
+    expect(view.container.querySelector("pre")?.textContent).toBe("Hello reader");
+    expect(screen.getByRole("link", { name: "download" }).getAttribute("href")).toBe("/api/library/b2/download");
+  });
+
+  it("searches Jellyfin and plays video and audio", async () => {
+    enabled = ["jellyfin"];
+    vi.stubGlobal("fetch", fetchMock);
+    window.history.replaceState(null, "", "/?source=jellyfin&q=matrix");
+    const view = render(<PanelApp />);
+    expect((await screen.findAllByText("The Matrix")).length).toBeGreaterThan(0);
+    expect(await screen.findByText("Home")).toBeTruthy();
+    await waitFor(() =>
+      expect(view.container.querySelector("video")?.getAttribute("src")).toBe(
+        "/api/jellyfin/stream/video/movie-1",
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Song One/ }));
+    await waitFor(() =>
+      expect(view.container.querySelector("audio")?.getAttribute("src")).toBe(
+        "/api/jellyfin/stream/audio/song-1",
       ),
     );
   });

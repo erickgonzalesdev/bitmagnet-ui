@@ -1,8 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { createClient, prowlarrSearchUrl, type Client, type Config } from "@bitmagnet/api";
+import {
+  booksSearchUrl,
+  createClient,
+  jellyfinSearchUrl,
+  parseDiscover,
+  prowlarrSearchUrl,
+  type Client,
+  type Config,
+} from "@bitmagnet/api";
 import { normalizePath, Shell, type Command } from "@bitmagnet/shell";
+import { BookReader } from "./BookReader";
 import { NotFound } from "./NotFound";
 import { Search } from "./Search";
 import { SoulseekView } from "./SoulseekView";
@@ -13,6 +22,8 @@ import { TorrentsView } from "./TorrentsView";
 const commands: Command[] = [
   { name: "search", desc: "search bitmagnet torrents [query]" },
   { name: "prowlarr", desc: "search prowlarr indexers <query>" },
+  { name: "books", desc: "search books and open library [query]" },
+  { name: "jellyfin", desc: "search and play Jellyfin media [query]" },
   { name: "torrents", desc: "manage qBittorrent torrents" },
   { name: "soulseek", desc: "search and download from Soulseek [query]" },
   { name: "status", desc: "bitmagnet status and queue" },
@@ -22,6 +33,8 @@ const commands: Command[] = [
 
 const tags = [
   { key: "s", name: "search", href: "/" },
+  { key: "b", name: "books", href: "/?source=books" },
+  { key: "j", name: "jellyfin", href: "/?source=jellyfin" },
   { key: "d", name: "torrents", href: "/torrents" },
   { key: "m", name: "soulseek", href: "/soulseek" },
   { key: "i", name: "status", href: "/status" },
@@ -67,17 +80,21 @@ export function PanelApp() {
   useEffect(() => {
     const path = normalizePath(loc.path);
     const torrentHash = path.startsWith("/t/") ? decodeURIComponent(path.slice(3)) : null;
-    document.title =
-      path === "/status"
-        ? "status · bitmagnet"
-        : path === "/torrents"
-          ? "torrents · bitmagnet"
-          : path === "/soulseek"
-            ? "soulseek · bitmagnet"
-            : torrentHash !== null
-              ? "torrent · bitmagnet"
-              : "bitmagnet";
-  }, [loc.path]);
+    const readerId = path.startsWith("/reader/") ? decodeURIComponent(path.slice("/reader/".length)) : null;
+    let title = "bitmagnet";
+    if (path === "/status") title = "status · bitmagnet";
+    else if (path === "/torrents") title = "torrents · bitmagnet";
+    else if (path === "/soulseek") title = "soulseek · bitmagnet";
+    else if (torrentHash !== null) title = "torrent · bitmagnet";
+    else if (readerId !== null) title = "reader · bitmagnet";
+    else if (path === "/") {
+      const source = parseDiscover(loc.search).source;
+      if (source === "books") title = "books · bitmagnet";
+      else if (source === "jellyfin") title = "jellyfin · bitmagnet";
+      else if (source === "prowlarr") title = "prowlarr · bitmagnet";
+    }
+    document.title = title;
+  }, [loc.path, loc.search]);
 
   const navigate = useCallback((url: string, opts: { replace?: boolean } = {}) => {
     const next = navigateTo(url, opts.replace);
@@ -102,6 +119,7 @@ export function PanelApp() {
 
   const path = normalizePath(loc.path);
   const torrentHash = path.startsWith("/t/") ? decodeURIComponent(path.slice(3)) : null;
+  const readerId = path.startsWith("/reader/") ? decodeURIComponent(path.slice("/reader/".length)) : null;
   const statusText = config ? `${config.upstream} · v${config.version}` : "";
 
   const onRun = (line: string) => {
@@ -122,6 +140,14 @@ export function PanelApp() {
     }
     if (name === "prowlarr") {
       navigate(prowlarrSearchUrl({ q: arg, media: "all" }));
+      return;
+    }
+    if (name === "books") {
+      navigate(booksSearchUrl({ q: arg, format: "", language: "" }));
+      return;
+    }
+    if (name === "jellyfin") {
+      navigate(jellyfinSearchUrl(arg));
       return;
     }
     if (name === "torrents") {
@@ -163,6 +189,8 @@ export function PanelApp() {
         />
       ) : torrentHash !== null ? (
         <Torrent client={client} infoHash={torrentHash} />
+      ) : readerId !== null ? (
+        <BookReader client={client} bookId={readerId} />
       ) : path === "/" ? (
         <Search client={client} search={loc.search} navigate={navigate} providers={config?.providers} />
       ) : (

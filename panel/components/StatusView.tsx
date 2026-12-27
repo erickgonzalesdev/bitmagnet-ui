@@ -83,12 +83,16 @@ export function StatusView({ client }: { client: Client }) {
               ["prowlarr", config.providers.prowlarr],
               ["qbittorrent", config.providers.qbittorrent],
               ["soulseek", config.providers.soulseek],
+              ["jellyfin", config.providers.jellyfin],
+              ["annas archive", config.providers.annasArchive],
+              ["libgen", config.providers.libgen],
+              ["library", config.providers.library],
             ] as const
           ).map(([name, provider]) => (
             <div className="dash-row" key={name}>
               <span>{name}</span>
-              <span title={provider.url ?? undefined}>
-                {provider.configured ? "configured" : "not configured"}
+              <span title={provider?.url ?? undefined}>
+                {provider?.configured ? "configured" : "not configured"}
               </span>
             </div>
           ))}

@@ -4,7 +4,9 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   CONTENT_TYPES,
   FACET_DEFS,
+  SEARCH_SOURCES,
   SORT_OPTIONS,
+  booksSearchUrl,
   contentTypeLabel,
   facetAggregations,
   facetRelevant,
@@ -12,7 +14,9 @@ import {
   formatBytes,
   formatDate,
   formatResolution,
+  jellyfinSearchUrl,
   languageLabel,
+  parseBookSearch,
   parseDiscover,
   parseSearch,
   prowlarrSearchUrl,
@@ -23,9 +27,12 @@ import {
   type FacetValue,
   type SearchResult,
   type SearchState,
+  type SearchSource,
   type SortField,
 } from "@bitmagnet/api";
 import { Busy, Button, Empty, ErrorMessage, Input, Select } from "@bitmagnet/ui";
+import { BooksView } from "./BooksView";
+import { JellyfinView } from "./JellyfinView";
 import { ProwlarrSearch } from "./ProwlarrSearch";
 
 const TYPE_ORDER = [...CONTENT_TYPES, "null"];
@@ -209,6 +216,116 @@ function BitmagnetSearch({
     if (!res.ok) setActionError(res.error.message);
   }
 
+  function resultsCountText() {
+    if (result) {
+      return `${result.totalCountIsEstimate ? "~" : ""}${result.totalCount} ${
+        result.totalCount === 1 ? "result" : "results"
+      } · page ${view.page}`;
+    }
+    if (loading) return "loading…";
+    return "";
+  }
+
+  function queueLabel(infoHash: string): string {
+    if (queued[infoHash] === "adding") return "adding…";
+    if (queued[infoHash] === "queued") return "queued";
+    return "add to qbit";
+  }
+
+  function renderResults() {
+    if (error) {
+      return (
+        <div className="notice" role="alert">
+          <ErrorMessage>{error}</ErrorMessage>
+          <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)}>
+            retry
+          </button>
+        </div>
+      );
+    }
+    if (!result) return <Busy />;
+    if (result.items.length === 0) {
+      return <Empty>No results{view.q ? ` for “${view.q}”` : ""}.</Empty>;
+    }
+    return (
+      <>
+        <ul className="results">
+          {result.items.map((item) => (
+            <li className="result" key={item.infoHash}>
+              <div className="result-main">
+                <a className="result-title" href={`/t/${item.infoHash}`} data-nav="">
+                  {item.title}
+                </a>
+                <div className="result-actions">
+                  <button type="button" className="inline-btn" onClick={() => copyMagnet(item.torrent.magnetUri)}>
+                    {copied === item.torrent.magnetUri ? "copied" : "copy magnet"}
+                  </button>
+                  {qbittorrent ? (
+                    <button
+                      type="button"
+                      className="inline-btn"
+                      disabled={queued[item.infoHash] === "adding"}
+                      onClick={() => queueMagnet(item.infoHash, item.torrent.magnetUri)}
+                    >
+                      {queueLabel(item.infoHash)}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+              {item.title === item.torrent.name ? null : <p className="result-name">{item.torrent.name}</p>}
+              <div className="result-meta">
+                <span className="chip strong">{contentTypeLabel(item.contentType)}</span>
+                {item.videoResolution ? <span className="chip">{formatResolution(item.videoResolution)}</span> : null}
+                {item.videoSource ? <span className="chip">{item.videoSource}</span> : null}
+                {item.videoCodec ? <span className="chip">{item.videoCodec}</span> : null}
+                {item.content?.releaseYear ? <span>{item.content.releaseYear}</span> : null}
+                {item.languages?.length ? (
+                  <span>
+                    {item.languages.map((language) => language.name || languageLabel(language.id)).join(", ")}
+                  </span>
+                ) : null}
+                <span>{formatBytes(item.torrent.size)}</span>
+                <span>
+                  ↑{item.seeders ?? 0} ↓{item.leechers ?? 0}
+                </span>
+                <span>{formatDate(item.publishedAt)}</span>
+                {item.torrent.sources.map((source) => (
+                  <span className="chip" key={source.key}>
+                    {source.name || source.key}
+                  </span>
+                ))}
+                {item.torrent.tagNames.slice(0, 4).map((tag) => (
+                  <span className="chip" key={tag}>
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="pager">
+          <button
+            type="button"
+            className="inline-btn"
+            disabled={view.page <= 1 || loading}
+            onClick={() => setPage(view.page - 1)}
+          >
+            ← prev
+          </button>
+          <span className="muted">page {view.page}</span>
+          <button
+            type="button"
+            className="inline-btn"
+            disabled={loading || !result.hasNextPage}
+            onClick={() => setPage(view.page + 1)}
+          >
+            next →
+          </button>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <div className="search-head">
@@ -312,16 +429,7 @@ function BitmagnetSearch({
 
         <section className="results-pane" aria-busy={loading}>
           <div className="results-bar">
-            <span className="results-count">
-              {result ? (
-                <>
-                  {result.totalCountIsEstimate ? "~" : ""}
-                  {result.totalCount} {result.totalCount === 1 ? "result" : "results"} · page {view.page}
-                </>
-              ) : loading ? (
-                "loading…"
-              ) : null}
-            </span>
+            <span className="results-count">{resultsCountText()}</span>
             <div className="results-controls">
               <Select
                 aria-label="Order by"
@@ -340,100 +448,7 @@ function BitmagnetSearch({
             </div>
           </div>
 
-          {error ? (
-            <div className="notice" role="alert">
-              <ErrorMessage>{error}</ErrorMessage>
-              <button type="button" className="inline-btn" onClick={() => setRefresh((value) => value + 1)}>
-                retry
-              </button>
-            </div>
-          ) : !result ? (
-            <Busy />
-          ) : result.items.length === 0 ? (
-            <Empty>No results{view.q ? ` for “${view.q}”` : ""}.</Empty>
-          ) : (
-            <>
-              <ul className="results">
-                {result.items.map((item) => (
-                  <li className="result" key={item.infoHash}>
-                    <div className="result-main">
-                      <a className="result-title" href={`/t/${item.infoHash}`} data-nav="">
-                        {item.title}
-                      </a>
-                      <div className="result-actions">
-                        <button type="button" className="inline-btn" onClick={() => copyMagnet(item.torrent.magnetUri)}>
-                          {copied === item.torrent.magnetUri ? "copied" : "copy magnet"}
-                        </button>
-                        {qbittorrent ? (
-                          <button
-                            type="button"
-                            className="inline-btn"
-                            disabled={queued[item.infoHash] === "adding"}
-                            onClick={() => queueMagnet(item.infoHash, item.torrent.magnetUri)}
-                          >
-                            {queued[item.infoHash] === "adding"
-                              ? "adding…"
-                              : queued[item.infoHash] === "queued"
-                                ? "queued"
-                                : "add to qbit"}
-                          </button>
-                        ) : null}
-                      </div>
-                    </div>
-                    {item.title !== item.torrent.name ? <p className="result-name">{item.torrent.name}</p> : null}
-                    <div className="result-meta">
-                      <span className="chip strong">{contentTypeLabel(item.contentType)}</span>
-                      {item.videoResolution ? <span className="chip">{formatResolution(item.videoResolution)}</span> : null}
-                      {item.videoSource ? <span className="chip">{item.videoSource}</span> : null}
-                      {item.videoCodec ? <span className="chip">{item.videoCodec}</span> : null}
-                      {item.content?.releaseYear ? <span>{item.content.releaseYear}</span> : null}
-                      {item.languages?.length ? (
-                        <span>
-                          {item.languages
-                            .map((language) => language.name || languageLabel(language.id))
-                            .join(", ")}
-                        </span>
-                      ) : null}
-                      <span>{formatBytes(item.torrent.size)}</span>
-                      <span>
-                        ↑{item.seeders ?? 0} ↓{item.leechers ?? 0}
-                      </span>
-                      <span>{formatDate(item.publishedAt)}</span>
-                      {item.torrent.sources.map((source) => (
-                        <span className="chip" key={source.key}>
-                          {source.name || source.key}
-                        </span>
-                      ))}
-                      {item.torrent.tagNames.slice(0, 4).map((tag) => (
-                        <span className="chip" key={tag}>
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-              <div className="pager">
-                <button
-                  type="button"
-                  className="inline-btn"
-                  disabled={view.page <= 1 || loading}
-                  onClick={() => setPage(view.page - 1)}
-                >
-                  ← prev
-                </button>
-                <span className="muted">page {view.page}</span>
-                <button
-                  type="button"
-                  className="inline-btn"
-                  disabled={loading || !result.hasNextPage}
-                  onClick={() => setPage(view.page + 1)}
-                >
-                  next →
-                </button>
-              </div>
-            </>
-          )}
+          {renderResults()}
         </section>
       </div>
     </>
@@ -453,44 +468,37 @@ export function Search({
 }) {
   const view = parseDiscover(search);
 
-  function switchToBitmagnet() {
-    const params = new URLSearchParams(search);
-    params.delete("source");
-    params.delete("media");
-    const query = params.toString();
-    navigate(query ? `/?${query}` : "/");
+  function switchSource(source: SearchSource) {
+    if (source === "bitmagnet") {
+      const params = new URLSearchParams(search);
+      params.delete("source");
+      params.delete("media");
+      params.delete("format");
+      params.delete("language");
+      const query = params.toString();
+      navigate(query ? `/?${query}` : "/");
+      return;
+    }
+    if (source === "prowlarr") {
+      navigate(
+        prowlarrSearchUrl({
+          q: view.q,
+          media: view.source === "prowlarr" ? view.media : "all",
+        }),
+      );
+      return;
+    }
+    if (source === "books") {
+      const bookView = parseBookSearch(search);
+      navigate(booksSearchUrl({ q: view.q, format: bookView.format, language: bookView.language }));
+      return;
+    }
+    navigate(jellyfinSearchUrl(view.q));
   }
 
-  function switchToProwlarr() {
-    navigate(
-      prowlarrSearchUrl({
-        q: view.q,
-        media: view.source === "prowlarr" ? view.media : "all",
-      }),
-    );
-  }
-
-  return (
-    <>
-      <div className="tabs source-tabs" role="tablist" aria-label="Search source">
-        <button
-          type="button"
-          className={view.source === "bitmagnet" ? "tab here" : "tab"}
-          aria-pressed={view.source === "bitmagnet"}
-          onClick={switchToBitmagnet}
-        >
-          Bitmagnet
-        </button>
-        <button
-          type="button"
-          className={view.source === "prowlarr" ? "tab here" : "tab"}
-          aria-pressed={view.source === "prowlarr"}
-          onClick={switchToProwlarr}
-        >
-          Prowlarr
-        </button>
-      </div>
-      {view.source === "prowlarr" ? (
+  function renderSource() {
+    if (view.source === "prowlarr") {
+      return (
         <ProwlarrSearch
           client={client}
           search={search}
@@ -498,14 +506,47 @@ export function Search({
           configured={providers?.prowlarr.configured ?? false}
           qbittorrent={providers?.qbittorrent.configured ?? false}
         />
-      ) : (
-        <BitmagnetSearch
+      );
+    }
+    if (view.source === "books") {
+      return <BooksView client={client} search={search} navigate={navigate} providers={providers} />;
+    }
+    if (view.source === "jellyfin") {
+      return (
+        <JellyfinView
           client={client}
           search={search}
           navigate={navigate}
-          qbittorrent={providers?.qbittorrent.configured ?? false}
+          configured={providers?.jellyfin.configured ?? false}
         />
-      )}
+      );
+    }
+    return (
+      <BitmagnetSearch
+        client={client}
+        search={search}
+        navigate={navigate}
+        qbittorrent={providers?.qbittorrent.configured ?? false}
+      />
+    );
+  }
+
+  return (
+    <>
+      <div className="tabs source-tabs" role="tablist" aria-label="Search source">
+        {SEARCH_SOURCES.map((source) => (
+          <button
+            key={source.value}
+            type="button"
+            className={view.source === source.value ? "tab here" : "tab"}
+            aria-pressed={view.source === source.value}
+            onClick={() => switchSource(source.value)}
+          >
+            {source.label}
+          </button>
+        ))}
+      </div>
+      {renderSource()}
     </>
   );
 }

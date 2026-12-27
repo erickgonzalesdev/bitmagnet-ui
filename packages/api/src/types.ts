@@ -132,6 +132,10 @@ export interface ConfigProviders {
   prowlarr: ProviderConfig;
   qbittorrent: ProviderConfig;
   soulseek: ProviderConfig;
+  jellyfin: ProviderConfig;
+  annasArchive: ProviderConfig;
+  libgen: ProviderConfig;
+  library: ProviderConfig;
 }
 
 export interface ProwlarrCategory {
@@ -270,4 +274,78 @@ export interface SoulseekStatus {
 }
 
 export type MediaFilter = "all" | "video" | "audio" | "books" | "games" | "other";
-export type SearchSource = "bitmagnet" | "prowlarr";
+export type SearchSource = "bitmagnet" | "prowlarr" | "books" | "jellyfin";
+
+export interface JellyfinStatus {
+  ServerName?: string;
+  Version?: string;
+  [key: string]: unknown;
+}
+
+export interface JellyfinItem {
+  id: string;
+  name: string;
+  type: string;
+  overview?: string | null;
+  productionYear?: number | null;
+  runTimeTicks?: number | null;
+  genres?: string[];
+  artists?: string[];
+  seriesName?: string | null;
+  seasonNumber?: number | null;
+  indexNumber?: number | null;
+  album?: string | null;
+}
+
+export interface BookResult {
+  id: string;
+  source: string;
+  md5: string;
+  title: string;
+  author?: string | null;
+  publisher?: string | null;
+  year?: string | null;
+  language?: string | null;
+  format?: string | null;
+  size?: string | null;
+  url?: string | null;
+}
+
+export interface BookSearchError {
+  source: string;
+  message: string;
+}
+
+export interface BookSearchResponse {
+  items: BookResult[];
+  errors: BookSearchError[];
+}
+
+export interface LibraryBook {
+  id: string;
+  title: string;
+  author?: string | null;
+  format: string;
+  filename: string;
+  size: number;
+  addedAt: number;
+  source?: string | null;
+  md5?: string | null;
+  language?: string | null;
+  year?: string | null;
+}
+
+export interface BookDownloadInput {
+  source: string;
+  md5: string;
+  title?: string;
+  author?: string;
+  format?: string;
+  year?: string;
+  language?: string;
+}
+
+export interface BookDownloadResult {
+  book: LibraryBook;
+  duplicate: boolean;
+}

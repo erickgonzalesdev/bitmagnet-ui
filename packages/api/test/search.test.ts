@@ -33,7 +33,14 @@ describe("search url state", () => {
   });
 });
 
-import { parseDiscover, prowlarrSearchUrl, PROWLARR_CATEGORIES } from "../src/discover";
+import {
+  booksSearchUrl,
+  jellyfinSearchUrl,
+  parseBookSearch,
+  parseDiscover,
+  prowlarrSearchUrl,
+  PROWLARR_CATEGORIES,
+} from "../src/discover";
 
 describe("discover url state", () => {
   it("parses source, query and media filters", () => {
@@ -54,6 +61,28 @@ describe("discover url state", () => {
       "/?source=prowlarr&q=matrix&media=video",
     );
     expect(prowlarrSearchUrl({ q: "", media: "all" })).toBe("/?source=prowlarr");
+    expect(parseDiscover("?source=books&q=dune")).toEqual({ source: "books", q: "dune", media: "all" });
+    expect(parseDiscover("?source=jellyfin&q=matrix")).toEqual({
+      source: "jellyfin",
+      q: "matrix",
+      media: "all",
+    });
+    expect(parseBookSearch("?format=EPUB&language=English&q=dune")).toEqual({
+      q: "dune",
+      format: "epub",
+      language: "English",
+    });
+    expect(parseBookSearch("?format=exe&language=Klingon")).toEqual({
+      q: "",
+      format: "",
+      language: "",
+    });
+    expect(booksSearchUrl({ q: "dune", format: "epub", language: "English" })).toBe(
+      "/?source=books&q=dune&format=epub&language=English",
+    );
+    expect(booksSearchUrl({ q: "", format: "", language: "" })).toBe("/?source=books");
+    expect(jellyfinSearchUrl("matrix")).toBe("/?source=jellyfin&q=matrix");
+    expect(jellyfinSearchUrl("  ")).toBe("/?source=jellyfin");
   });
 
   it("maps media filters to prowlarr categories", () => {

@@ -44,7 +44,7 @@ fn snippet(text: &str) -> String {
     }
 }
 
-fn http_error(service: &str, status: StatusCode, body: &str) -> ServiceError {
+pub(crate) fn http_error(service: &str, status: StatusCode, body: &str) -> ServiceError {
     let detail = snippet(body);
     let message = if detail.is_empty() {
         format!("{service} returned HTTP {status}")
@@ -57,11 +57,11 @@ fn http_error(service: &str, status: StatusCode, body: &str) -> ServiceError {
     }
 }
 
-fn unreachable(service: &str, base: &str, err: impl std::fmt::Display) -> ServiceError {
+pub(crate) fn unreachable(service: &str, base: &str, err: impl std::fmt::Display) -> ServiceError {
     ServiceError::new(format!("{service} unreachable at {base}: {err}"))
 }
 
-fn encode_segment(value: &str) -> String {
+pub(crate) fn encode_segment(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for byte in value.bytes() {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {

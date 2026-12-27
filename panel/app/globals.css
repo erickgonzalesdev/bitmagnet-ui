@@ -143,3 +143,34 @@
 .torrent-percent { color: var(--muted-foreground); font-variant-numeric: tabular-nums; font-size: 0.8125rem; }
 .slsk-user { flex: 0 0 auto; color: var(--muted-foreground); font-family: var(--font-mono); font-size: 0.75rem; }
 .slsk-row .progress { margin: 0.4rem 0 0; }
+
+.searchbar select.ui-field { flex: 0 1 auto; width: auto; max-width: 11rem; }
+.book-list, .jellyfin-list { list-style: none; margin: 0; padding: 0; }
+.book-row { border-bottom: 1px solid var(--border); padding: 0.55rem 0; }
+.book-main { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
+.jellyfin-layout { display: grid; gap: 1rem; grid-template-columns: 1fr; align-items: start; }
+@media (min-width: 60rem) { .jellyfin-layout { grid-template-columns: minmax(0, 1fr) 22rem; } }
+.jellyfin-list { max-height: 70vh; overflow: auto; border-top: 1px solid var(--border); }
+.jellyfin-row {
+  display: flex; align-items: flex-start; gap: 0.65rem; width: 100%; text-align: left;
+  border: 0; border-bottom: 1px solid var(--border); background: transparent; color: inherit;
+  font: inherit; padding: 0.5rem 0.25rem; cursor: pointer;
+}
+.jellyfin-row:hover { background: var(--hover-bg); }
+.jellyfin-row.here { background: var(--selection-bg); }
+.jellyfin-thumb { flex: 0 0 auto; width: 3.25rem; height: 4.75rem; object-fit: cover; border: 1px solid var(--border); background: var(--muted); }
+.jellyfin-row-body { display: grid; gap: 0.25rem; min-width: 0; flex: 1; }
+.jellyfin-row-body .result-meta { margin-top: 0; }
+.line-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.jellyfin-player { border: 1px solid var(--border); padding: 0.75rem; display: grid; gap: 0.5rem; }
+.player-video { width: 100%; max-height: 70vh; background: #000; }
+.player-box { display: grid; gap: 0.75rem; justify-items: center; }
+.player-art { width: 100%; max-width: 18rem; aspect-ratio: 1; object-fit: cover; border: 1px solid var(--border); }
+.reader-frame { width: 100%; height: 78vh; border: 1px solid var(--border); background: var(--background); }
+.reader-text {
+  margin: 0; padding: 1rem; max-height: 78vh; overflow: auto; border: 1px solid var(--border);
+  white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 0.875rem; line-height: 1.55;
+}
+.comic-reader { display: grid; gap: 0.5rem; justify-items: center; }
+.comic-controls { display: flex; align-items: center; gap: 0.75rem; }
+.comic-page { display: block; max-width: 100%; max-height: 78vh; border: 1px solid var(--border); }

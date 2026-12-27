@@ -553,3 +553,441 @@ async fn proxies_soulseek() {
         .unwrap();
     assert_eq!(res.status(), StatusCode::OK);
 }
+
+#[tokio::test]
+async fn jellyfin_routes_proxy_and_validate() {
+    let mock = spawn(
+        Router::new()
+            .route(
+                "/System/Info/Public",
+                get(|| async { Json(json!({ "ServerName": "Home", "Version": "10.10.0" })) }),
+            )
+            .route(
+                "/Items",
+                get(|| async {
+                    Json(json!({
+                        "Items": [{ "Id": "movie-1", "Name": "The Matrix", "Type": "Movie", "ProductionYear": 1999 }],
+                        "TotalRecordCount": 1
+                    }))
+                }),
+            )
+            .route(
+                "/Items/movie-1/Images/Primary",
+                get(|| async {
+                    (
+                        [(header::CONTENT_TYPE, "image/jpeg")],
+                        vec![0xffu8, 0xd8, 0xff],
+                    )
+                }),
+            )
+            .route(
+                "/Videos/movie-1/stream",
+                get(|headers: HeaderMap| async move {
+                    if let Some(range) = headers.get(header::RANGE) {
+                        assert_eq!(range, "bytes=0-3");
+                        (
+                            StatusCode::PARTIAL_CONTENT,
+                            [
+                                (header::CONTENT_TYPE, "video/mp4"),
+                                (header::CONTENT_RANGE, "bytes 0-3/8"),
+                                (header::ACCEPT_RANGES, "bytes"),
+                            ],
+                            "ABCD",
+                        )
+                            .into_response()
+                    } else {
+                        (
+                            [(header::CONTENT_TYPE, "video/mp4")],
+                            "ABCDEFGH",
+                        )
+                            .into_response()
+                    }
+                }),
+            )
+            .route(
+                "/Audio/song-1/stream",
+                get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], "AUDIO").into_response() }),
+            ),
+    )
+    .await;
+    let dir = dist();
+    let providers = Providers {
+        jellyfin: Some(
+            bitmagnet_ui_core::Jellyfin::new(&mock, "test-key").with_user(Some("user-1"), None),
+        ),
+        ..Providers::default()
+    };
+    let app = app_with(dir.path(), "http://127.0.0.1:3333", providers);
+
+    let res = app
+        .clone()
+        .oneshot(Request::get("/api/jellyfin/status").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let info: Value = serde_json::from_str(&body_text(res).await).unwrap();
+    assert_eq!(info["ServerName"], "Home");
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::get("/api/jellyfin/items?q=matrix")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let items: Value = serde_json::from_str(&body_text(res).await).unwrap();
+    assert_eq!(items[0]["name"], "The Matrix");
+    assert_eq!(items[0]["id"], "movie-1");
+    assert_eq!(items[0]["productionYear"], 1999);
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::get("/api/jellyfin/images/movie-1")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers().get(header::CONTENT_TYPE).unwrap(), "image/jpeg");
+    assert_eq!(
+        axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap()
+            .to_vec(),
+        vec![0xffu8, 0xd8, 0xff]
+    );
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/jellyfin/stream/video/movie-1")
+                .header(header::RANGE, "bytes=0-3")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(res.headers().get(header::CONTENT_RANGE).unwrap(), "bytes 0-3/8");
+    assert_eq!(body_text(res).await, "ABCD");
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::get("/api/jellyfin/stream/audio/song-1")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(body_text(res).await, "AUDIO");
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::get("/api/jellyfin/stream/nope/movie-1")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+
+    let res = app
+        .oneshot(
+            Request::get("/api/jellyfin/items?q=")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn books_search_uses_priority_and_falls_back_to_libgen() {
+    let mock = spawn(
+        Router::new()
+            .route(
+                "/libgen/index.php",
+                get(|| async {
+                    axum::response::Html(
+                        r#"<table><tr>
+                        <td><a href="/book/index.php?md5=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">Lib Book</a></td>
+                        <td>Ann Author</td><td>Pub House</td><td>2019</td><td>English</td><td>2 MB</td><td>PDF</td>
+                        </tr></table>"#,
+                    )
+                }),
+            )
+            .route(
+                "/search",
+                get(|| async {
+                    axum::response::Html(
+                        r#"<div><a href="/md5/0123456789abcdef0123456789abcdef">The Book</a>
+                        <a href="/search?q=Jim">Jim Author</a>
+                        <span>2020 English EPUB 1.2 MB</span></div>"#,
+                    )
+                }),
+            ),
+    )
+    .await;
+    let dir = dist();
+    let providers = Providers {
+        annas_archive: Some(bitmagnet_ui_core::AnnasArchive::new(&mock, Some("key"), None)),
+        libgen: Some(bitmagnet_ui_core::Libgen::new(
+            &format!("{mock}/libgen"),
+            None,
+        )),
+        book_priority: vec!["annas".to_string(), "libgen".to_string()],
+        ..Providers::default()
+    };
+    let app = app_with(dir.path(), "http://127.0.0.1:3333", providers);
+    let res = app
+        .clone()
+        .oneshot(
+            Request::get("/api/books/search?q=the+book")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let payload: Value = serde_json::from_str(&body_text(res).await).unwrap();
+    assert_eq!(payload["items"][0]["source"], "annas");
+    assert_eq!(payload["items"][0]["title"], "The Book");
+    assert_eq!(payload["items"][0]["md5"], "0123456789abcdef0123456789abcdef");
+    assert_eq!(payload["items"][0]["format"], "epub");
+
+    let libgen_only = Providers {
+        libgen: Some(bitmagnet_ui_core::Libgen::new(
+            &format!("{mock}/libgen"),
+            None,
+        )),
+        book_priority: vec!["libgen".to_string()],
+        ..Providers::default()
+    };
+    let app = app_with(dir.path(), "http://127.0.0.1:3333", libgen_only);
+    let res = app
+        .oneshot(
+            Request::get("/api/books/search?q=lib+book")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let payload: Value = serde_json::from_str(&body_text(res).await).unwrap();
+    assert_eq!(payload["items"][0]["source"], "libgen");
+    assert_eq!(payload["items"][0]["title"], "Lib Book");
+    assert_eq!(payload["items"][0]["author"], "Ann Author");
+}
+
+#[tokio::test]
+async fn book_download_and_library_streaming() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let mock_base = base.clone();
+    let mock = Router::new()
+        .route(
+            "/dyn/api/fast_download.json",
+            get(
+                |axum::extract::State(base): axum::extract::State<String>| async move {
+                    Json(json!({ "download_url": format!("{base}/file.epub") }))
+                },
+            ),
+        )
+        .route(
+            "/file.epub",
+            get(|| async {
+                ([(header::CONTENT_TYPE, "application/epub+zip")], b"BOOKDATA".to_vec())
+            }),
+        )
+        .with_state(mock_base);
+    tokio::spawn(async move { axum::serve(listener, mock).await.unwrap() });
+
+    let books = tempfile::tempdir().unwrap();
+    let dir = dist();
+    let providers = Providers {
+        annas_archive: Some(bitmagnet_ui_core::AnnasArchive::new(
+            &base,
+            Some("test-key"),
+            None,
+        )),
+        library: Some(bitmagnet_ui::Library::new(books.path())),
+        book_priority: vec!["annas".to_string()],
+        ..Providers::default()
+    };
+    let app = app_with(dir.path(), "http://127.0.0.1:3333", providers);
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/books/download")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    r#"{"source":"annas","md5":"0123456789abcdef0123456789abcdef","title":"The Book","author":"Jim","format":"epub"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let payload: Value = serde_json::from_str(&body_text(res).await).unwrap();
+    assert_eq!(payload["duplicate"], false);
+    assert_eq!(payload["book"]["title"], "The Book");
+    assert_eq!(payload["book"]["format"], "epub");
+    assert_eq!(payload["book"]["size"], 8);
+    let id = payload["book"]["id"].as_str().unwrap().to_string();
+
+    let res = app
+        .clone()
+        .oneshot(Request::get("/api/library").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let books_list: Value = serde_json::from_str(&body_text(res).await).unwrap();
+    assert_eq!(books_list.as_array().unwrap().len(), 1);
+    assert_eq!(books_list[0]["id"], id.as_str());
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::get(format!("/api/library/{id}/file"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers().get(header::CONTENT_TYPE).unwrap(), "application/epub+zip");
+    assert_eq!(body_text(res).await, "BOOKDATA");
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/library/{id}/file"))
+                .header(header::RANGE, "bytes=2-5")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(res.headers().get(header::CONTENT_RANGE).unwrap(), "bytes 2-5/8");
+    assert_eq!(body_text(res).await, "OKDA");
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/library/{id}/file"))
+                .header(header::RANGE, "bytes=99-100")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::get(format!("/api/library/{id}/download"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert!(res
+        .headers()
+        .get(header::CONTENT_DISPOSITION)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .starts_with("attachment;"));
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/books/download")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    r#"{"source":"annas","md5":"0123456789abcdef0123456789abcdef","title":"Again","format":"epub"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let payload: Value = serde_json::from_str(&body_text(res).await).unwrap();
+    assert_eq!(payload["duplicate"], true);
+    assert_eq!(payload["book"]["id"], id.as_str());
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::DELETE)
+                .uri(format!("/api/library/{id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let res = app
+        .oneshot(Request::get("/api/library").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let books_list: Value = serde_json::from_str(&body_text(res).await).unwrap();
+    assert_eq!(books_list.as_array().unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn unconfigured_media_providers_return_503() {
+    let dir = dist();
+    let app = app(dir.path(), "http://127.0.0.1:3333");
+    for uri in [
+        "/api/jellyfin/status",
+        "/api/jellyfin/items?q=x",
+        "/api/books/search?q=x",
+        "/api/library",
+        "/api/library/abc/file",
+    ] {
+        let res = app
+            .clone()
+            .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::SERVICE_UNAVAILABLE, "{uri}");
+        let payload: Value = serde_json::from_str(&body_text(res).await).unwrap();
+        assert!(payload["error"].as_str().is_some(), "{uri}");
+    }
+    let res = app
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/books/download")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    r#"{"source":"annas","md5":"0123456789abcdef0123456789abcdef"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::SERVICE_UNAVAILABLE);
+}

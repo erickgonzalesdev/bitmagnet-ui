@@ -114,4 +114,63 @@ describe("provider api client", () => {
     await client.soulseekAction({ action: "cancel", username: "peer", id: "t1" });
     expect(calls[3].url).toBe("/api/soulseek/action");
   });
+
+  it("implements books, library, and jellyfin endpoints", async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const client = createClient({
+      fetch: async (url, init) => {
+        calls.push({ url: String(url), init });
+        if (url.toString().startsWith("/api/books/search")) {
+          return jsonResponse({ items: [{ id: "a:b", source: "annas", md5: "a".repeat(32), title: "Book" }], errors: [] });
+        }
+        if (url.toString() === "/api/books/download") {
+          return jsonResponse({
+            book: { id: "b1", title: "Book", format: "epub", filename: "b1.epub", size: 1, addedAt: 1 },
+            duplicate: false,
+          });
+        }
+        if (url.toString() === "/api/library") {
+          return jsonResponse([{ id: "b1", title: "Book", format: "epub", filename: "b1.epub", size: 1, addedAt: 1 }]);
+        }
+        if (url.toString() === "/api/jellyfin/items?q=matrix&limit=5") {
+          return jsonResponse([{ id: "m1", name: "Matrix", type: "Movie" }]);
+        }
+        if (url.toString() === "/api/jellyfin/status") {
+          return jsonResponse({ ServerName: "Home", Version: "10.10.0" });
+        }
+        return jsonResponse({ ok: true });
+      },
+    });
+
+    const books = await client.searchBooks({ q: "dune", format: "epub", language: "English", limit: 10 });
+    expect(books.ok).toBe(true);
+    expect(calls[0].url).toBe("/api/books/search?q=dune&format=epub&language=English&limit=10");
+
+    const saved = await client.downloadBook({
+      source: "annas",
+      md5: "a".repeat(32),
+      title: "Book",
+      format: "epub",
+    });
+    expect(saved.ok).toBe(true);
+    expect(calls[1].url).toBe("/api/books/download");
+    expect(JSON.parse(String(calls[1].init?.body))).toMatchObject({ source: "annas", format: "epub" });
+
+    const library = await client.fetchLibrary();
+    expect(library.ok).toBe(true);
+    expect(calls[2].url).toBe("/api/library");
+
+    const removed = await client.removeLibraryBook("b1");
+    expect(removed.ok).toBe(true);
+    expect(calls[3].url).toBe("/api/library/b1");
+    expect(calls[3].init?.method).toBe("DELETE");
+
+    const status = await client.fetchJellyfinStatus();
+    expect(status.ok).toBe(true);
+    expect(calls[4].url).toBe("/api/jellyfin/status");
+
+    const items = await client.searchJellyfin({ q: "matrix", limit: 5 });
+    expect(items.ok).toBe(true);
+    expect(calls[5].url).toBe("/api/jellyfin/items?q=matrix&limit=5");
+  });
 });

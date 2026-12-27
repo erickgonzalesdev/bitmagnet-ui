@@ -1,7 +1,13 @@
 import { FILES_QUERY, QUEUE_QUERY, SEARCH_QUERY, STATUS_QUERY, searchInput } from "./queries";
 import type { SearchState } from "./search";
 import type {
+  BookDownloadInput,
+  BookDownloadResult,
+  BookSearchResponse,
   Config,
+  JellyfinItem,
+  JellyfinStatus,
+  LibraryBook,
   MediaFilter,
   ProwlarrRelease,
   QueueJobsResult,
@@ -77,6 +83,20 @@ export type Client = {
     files: { filename: string; size: number }[];
   }): Promise<ApiResult<{ ok: true }>>;
   soulseekAction(input: SoulseekActionInput): Promise<ApiResult<{ ok: true }>>;
+  fetchJellyfinStatus(): Promise<ApiResult<JellyfinStatus>>;
+  searchJellyfin(input: { q: string; limit?: number; offset?: number }): Promise<ApiResult<JellyfinItem[]>>;
+  fetchJellyfinItem(id: string): Promise<ApiResult<JellyfinItem>>;
+  searchBooks(input: BookSearchStateInput): Promise<ApiResult<BookSearchResponse>>;
+  downloadBook(input: BookDownloadInput): Promise<ApiResult<BookDownloadResult>>;
+  fetchLibrary(): Promise<ApiResult<LibraryBook[]>>;
+  removeLibraryBook(id: string): Promise<ApiResult<{ ok: true }>>;
+};
+
+export type BookSearchStateInput = {
+  q: string;
+  format?: string;
+  language?: string;
+  limit?: number;
 };
 
 function errorMessage(payload: unknown, status: number, text: string): string {
@@ -230,6 +250,36 @@ export function createClient(options: ClientOptions = {}): Client {
     },
     soulseekAction(input) {
       return postJson<{ ok: true }>("/api/soulseek/action", input);
+    },
+    fetchJellyfinStatus() {
+      return request<JellyfinStatus>("/api/jellyfin/status");
+    },
+    searchJellyfin(input) {
+      const params = new URLSearchParams();
+      params.set("q", input.q.trim());
+      if (input.limit != null) params.set("limit", String(input.limit));
+      if (input.offset != null) params.set("offset", String(input.offset));
+      return request<JellyfinItem[]>(`/api/jellyfin/items?${params.toString()}`);
+    },
+    fetchJellyfinItem(id) {
+      return request<JellyfinItem>(`/api/jellyfin/items/${encodeURIComponent(id)}`);
+    },
+    searchBooks(input) {
+      const params = new URLSearchParams();
+      params.set("q", input.q.trim());
+      if (input.format) params.set("format", input.format);
+      if (input.language) params.set("language", input.language);
+      if (input.limit != null) params.set("limit", String(input.limit));
+      return request<BookSearchResponse>(`/api/books/search?${params.toString()}`);
+    },
+    downloadBook(input) {
+      return postJson<BookDownloadResult>("/api/books/download", input);
+    },
+    fetchLibrary() {
+      return request<LibraryBook[]>("/api/library");
+    },
+    removeLibraryBook(id) {
+      return request<{ ok: true }>(`/api/library/${encodeURIComponent(id)}`, { method: "DELETE" });
     },
   };
 }

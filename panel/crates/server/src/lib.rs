@@ -11,12 +11,17 @@ use axum::{
     Json, Router,
 };
 use bitmagnet_ui_core::{
-    Prowlarr, Qbittorrent, ServiceError, Slskd, SlskdDownloadFile, TorrentAction, Upstream,
-    VERSION,
+    AnnasArchive, Jellyfin, Libgen, Prowlarr, Qbittorrent, ServiceError, Slskd,
+    SlskdDownloadFile, TorrentAction, Upstream, VERSION,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
+
+mod library;
+mod media;
+
+pub use library::{Library, LibraryBook, NewLibraryBook};
 
 pub const DEFAULT_UPSTREAM: &str = "http://127.0.0.1:3333";
 const MAX_GRAPHQL_BODY: usize = 256 * 1024;
@@ -26,6 +31,32 @@ pub struct Providers {
     pub prowlarr: Option<Prowlarr>,
     pub qbittorrent: Option<Qbittorrent>,
     pub soulseek: Option<Slskd>,
+    pub jellyfin: Option<Jellyfin>,
+    pub annas_archive: Option<AnnasArchive>,
+    pub libgen: Option<Libgen>,
+    pub library: Option<Library>,
+    pub book_priority: Vec<String>,
+}
+
+pub fn parse_book_priority(value: Option<&str>) -> Vec<String> {
+    let mut priority = Vec::new();
+    if let Some(value) = value {
+        for item in value.split(',') {
+            let normalized = match item.trim().to_ascii_lowercase().replace(['-', '_'], "") {
+                name if name == "annas" || name == "annasarchive" => "annas",
+                name if name == "libgen" => "libgen",
+                _ => continue,
+            };
+            if !priority.iter().any(|existing| existing == normalized) {
+                priority.push(normalized.to_string());
+            }
+        }
+    }
+    if priority.is_empty() {
+        priority.push("annas".to_string());
+        priority.push("libgen".to_string());
+    }
+    priority
 }
 
 pub fn providers_from_env() -> Providers {
@@ -47,10 +78,34 @@ pub fn providers_from_env() -> Providers {
             &std::env::var("SLSKD_API_KEY").unwrap_or_default(),
         )
     });
+    let jellyfin = match (env("JELLYFIN_URL"), env("JELLYFIN_API_KEY")) {
+        (Some(base), Some(key)) => Some(
+            Jellyfin::new(&base, &key).with_user(
+                env("JELLYFIN_USER_ID").as_deref(),
+                env("JELLYFIN_USER_NAME").as_deref(),
+            ),
+        ),
+        _ => None,
+    };
+    let annas_archive = env("ANNAS_ARCHIVE_URL").map(|base| {
+        let key = env("ANNAS_ARCHIVE_API_KEY").or_else(|| env("ANNAS_SECRET_KEY"));
+        let cookie = env("ANNAS_ARCHIVE_COOKIE");
+        AnnasArchive::new(&base, key.as_deref(), cookie.as_deref())
+    });
+    let libgen = env("LIBGEN_URL").map(|base| {
+        Libgen::new(&base, env("LIBGEN_SEARCH_PATH").as_deref())
+    });
+    let library = env("BOOKS_DIR").map(Library::new);
+    let book_priority = parse_book_priority(env("BOOK_SOURCE_PRIORITY").as_deref());
     Providers {
         prowlarr,
         qbittorrent,
         soulseek,
+        jellyfin,
+        annas_archive,
+        libgen,
+        library,
+        book_priority,
     }
 }
 
@@ -127,6 +182,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/soulseek/search/:id", get(soulseek_search_status))
         .route("/api/soulseek/download", post(soulseek_download))
         .route("/api/soulseek/action", post(soulseek_action))
+        .merge(media::routes())
         .fallback(spa)
         .layer(DefaultBodyLimit::max(MAX_GRAPHQL_BODY))
         .with_state(state)
@@ -153,6 +209,11 @@ struct ConfigProviders {
     prowlarr: ProviderConfig,
     qbittorrent: ProviderConfig,
     soulseek: ProviderConfig,
+    jellyfin: ProviderConfig,
+    library: ProviderConfig,
+    #[serde(rename = "annasArchive")]
+    annas_archive: ProviderConfig,
+    libgen: ProviderConfig,
 }
 
 #[derive(Serialize)]
@@ -182,6 +243,19 @@ async fn config(State(state): State<AppState>) -> Json<ConfigResponse> {
             soulseek: provider(
                 state.providers.soulseek.is_some(),
                 state.providers.soulseek.as_ref().map(|item| item.base()),
+            ),
+            jellyfin: provider(
+                state.providers.jellyfin.is_some(),
+                state.providers.jellyfin.as_ref().map(|item| item.base()),
+            ),
+            library: provider(state.providers.library.is_some(), None),
+            annas_archive: provider(
+                state.providers.annas_archive.is_some(),
+                state.providers.annas_archive.as_ref().map(|item| item.base()),
+            ),
+            libgen: provider(
+                state.providers.libgen.is_some(),
+                state.providers.libgen.as_ref().map(|item| item.base()),
             ),
         },
     })
@@ -215,7 +289,7 @@ async fn graphql(
     }
 }
 
-fn parse_json<T>(body: Result<Json<T>, JsonRejection>) -> Result<T, Response> {
+pub(crate) fn parse_json<T>(body: Result<Json<T>, JsonRejection>) -> Result<T, Response> {
     match body {
         Ok(Json(value)) => Ok(value),
         Err(err) => Err((
@@ -226,7 +300,7 @@ fn parse_json<T>(body: Result<Json<T>, JsonRejection>) -> Result<T, Response> {
     }
 }
 
-fn bad_request(message: impl Into<String>) -> Response {
+pub(crate) fn bad_request(message: impl Into<String>) -> Response {
     (
         StatusCode::BAD_REQUEST,
         Json(json!({ "error": message.into() })),
@@ -234,7 +308,7 @@ fn bad_request(message: impl Into<String>) -> Response {
         .into_response()
 }
 
-fn not_configured(service: &str, hint: &str) -> Response {
+pub(crate) fn not_configured(service: &str, hint: &str) -> Response {
     (
         StatusCode::SERVICE_UNAVAILABLE,
         Json(json!({
@@ -244,8 +318,16 @@ fn not_configured(service: &str, hint: &str) -> Response {
         .into_response()
 }
 
-fn provider_failed(err: ServiceError) -> Response {
+pub(crate) fn provider_failed(err: ServiceError) -> Response {
     (StatusCode::BAD_GATEWAY, Json(json!({ "error": err.message }))).into_response()
+}
+
+pub(crate) fn server_error(message: impl Into<String>) -> Response {
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        Json(json!({ "error": message.into() })),
+    )
+        .into_response()
 }
 
 #[derive(Deserialize)]

@@ -1,6 +1,6 @@
 # bitmagnet-ui
 
-An alternative web frontend for [bitmagnet](https://github.com/bitmagnet-io/bitmagnet): a full media client covering bitmagnet search, Prowlarr indexer search, qBittorrent management and Soulseek (slskd) search/downloads across video, audio, books and games. Organized like my other projects: a pnpm/Turborepo workspace with shared UI, shell and API packages, a Next.js dashboard panel, and a small Rust server that proxies the upstream services.
+An alternative web frontend for [bitmagnet](https://github.com/bitmagnet-io/bitmagnet): a full media client covering bitmagnet search, Prowlarr indexer search, qBittorrent management, Soulseek (slskd) search/downloads, Jellyfin media browsing/playback, and book search (Anna’s Archive/LibGen) with a local library and in-browser reader across video, audio, books and games. Organized like my other projects: a pnpm/Turborepo workspace with shared UI, shell and API packages, a Next.js dashboard panel, and a small Rust server that proxies the upstream services.
 
 It keeps the terminal-style shell conventions: one path per page, a top bar, a bottom status line, `:` commands, and square, type-first styling.
 
@@ -13,9 +13,12 @@ It keeps the terminal-style shell conventions: one path per page, a top bar, a b
 - Torrent detail page with magnet link, overview, metadata and file list
 - qBittorrent manager: transfer stats, add magnets/URLs, filter, pause/resume/delete
 - Soulseek search and downloads through slskd: server status, search results, file downloads, transfer progress, cancel/clear completed
+- Jellyfin search across movies, episodes, music videos and audio, with posters, metadata and in-browser video/audio playback streamed through the server
+- Book search across Anna’s Archive and LibGen with source priority and format/language filters; save results to a local library
+- Local book library with download, delete and an in-browser reader: EPUB chapters/images, PDF, plain text and CBZ comics
 - Status page with health checks, workers, version, provider configuration and recent queue jobs
-- Keyboard shell: `:` command bar (`search`, `prowlarr`, `torrents`, `soulseek`, `status`, `torrent`, `help`), `/` focus search, `?` help, `f` hints, `j`/`k` navigation, `Escape` close
-- Mutations are limited to explicit qBittorrent/Soulseek actions; bitmagnet itself stays read-only
+- Keyboard shell: `:` command bar (`search`, `prowlarr`, `books`, `jellyfin`, `torrents`, `soulseek`, `status`, `torrent`, `help`), `/` focus search, `?` help, `f` hints, `j`/`k` navigation, `Escape` close
+- Bitmagnet itself stays read-only; mutations are explicit qBittorrent/Soulseek actions, library downloads/deletes, and Jellyfin playback progress
 
 ## Quick start
 
@@ -60,6 +63,17 @@ pnpm check
 | `QBITTORRENT_PASSWORD` | — | qBittorrent Web UI password, if auth is enabled |
 | `SLSKD_URL` | — | slskd base URL (enables Soulseek page) |
 | `SLSKD_API_KEY` | — | slskd API key, if slskd authentication is enabled |
+| `JELLYFIN_URL` | — | Jellyfin base URL (enables Jellyfin search/playback) |
+| `JELLYFIN_API_KEY` | — | Jellyfin API key (required with `JELLYFIN_URL`) |
+| `JELLYFIN_USER_ID` | — | Optional Jellyfin user id for scoped searches |
+| `JELLYFIN_USER_NAME` | — | Optional Jellyfin username to resolve the user id |
+| `ANNAS_ARCHIVE_URL` | — | Anna’s Archive base URL (enables Anna’s Archive book search) |
+| `ANNAS_ARCHIVE_API_KEY` | — | Optional Anna’s Archive API key (alias `ANNAS_SECRET_KEY`) |
+| `ANNAS_ARCHIVE_COOKIE` | — | Optional Cookie header for Anna’s Archive search |
+| `LIBGEN_URL` | — | LibGen mirror base URL (enables LibGen book search/downloads) |
+| `LIBGEN_SEARCH_PATH` | `/index.php` | Path used for LibGen search requests |
+| `BOOKS_DIR` | — | Directory where downloaded books are stored (enables book library) |
+| `BOOK_SOURCE_PRIORITY` | `annas,libgen` | Comma-separated book source search order |
 
 ## Docker
 
@@ -83,6 +97,15 @@ The container starts the Rust API on an internal port and the Next.js panel on `
 - `POST /api/soulseek/search` / `GET /api/soulseek/search/:id` — start and poll a search
 - `POST /api/soulseek/download` — queue files (`{ username, files: [{ filename, size }] }`)
 - `POST /api/soulseek/action` — `cancel` a transfer or `clear_completed`
+- `GET /api/jellyfin/status` — Jellyfin public server info
+- `GET /api/jellyfin/items?q=&limit=&offset=` — Jellyfin item search (normalized summary fields)
+- `GET /api/jellyfin/items/:id` — Jellyfin item summary
+- `GET /api/jellyfin/images/:id?max_width=` — Jellyfin primary image proxy
+- `GET /api/jellyfin/stream/:kind/:id` — Jellyfin `video`/`audio` stream proxy with `Range` forwarding
+- `GET /api/books/search?q=&format=&language=&limit=` — Anna’s Archive/LibGen book search with configured source priority
+- `POST /api/books/download` — resolve and save a book to `BOOKS_DIR` (`{ source, md5, title?, author?, format?, year?, language? }`)
+- `GET /api/library` / `DELETE /api/library/:id` — list or remove downloaded books
+- `GET /api/library/:id/file` — inline book file with `Range` support; `/download` sends an attachment
 - other `/api/` paths — `404`
 
 All upstream URLs and credentials come only from server environment variables; clients cannot choose them, and unconfigured providers return `503`.
@@ -95,8 +118,8 @@ packages/config    shared TypeScript, Tailwind, Vitest config
 packages/shell     keyboard shell, commands, URL helpers
 packages/ui        tokens, primitives and shell CSS
 panel              Next.js panel, app routes, components, tests, Rust workspace
-panel/crates/core  bitmagnet GraphQL client, provider clients (Prowlarr, qBittorrent, slskd), version
-panel/crates/server Axum proxy, provider routes, config, tests
+panel/crates/core  bitmagnet GraphQL client, provider clients (Prowlarr, qBittorrent, slskd, Jellyfin, Anna’s Archive, LibGen), version
+panel/crates/server Axum proxy, provider routes, media/library/book endpoints, config, tests
 scripts            workspace checks
 ```
 
